@@ -1,0 +1,55 @@
+# API contract
+
+All times are ISO-8601 UTC. All errors use `{ "error": "CODE", "message": "..." }`. Auth uses `Authorization: Bearer <token>`. Signup creates a fan; an admin is seeded through `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Admins can use fan endpoints.
+
+## HTTP endpoints
+
+| Method and path | Auth | Request | Success | Error statuses | Audit |
+| --- | --- | --- | --- | --- | --- |
+| `GET /api/health` | Public | — | 200 `{status:"ok"}` | — | OK — `common/SecurityConfig.java`, `match/MatchController.java` |
+| `POST /api/auth/signup` | Public | `{email,password,name}` | 201 `{token,user:{id,email,name,role}}` | 400 invalid; 409 email exists | OK — `auth/AuthController.java`, `auth/AuthService.java` |
+| `POST /api/auth/login` | Public | `{email,password}` | 200 signup shape | 400 invalid; 401 credentials | OK — `auth/AuthController.java`, `auth/AuthService.java` |
+| `GET /api/matches` | Public | — | 200 `{matches:[{id,title,teams,status}]}` | — | OK — `match/MatchController.java` |
+| `GET /api/matches/{id}` | Public | — | 200 scorecard with `score`, `batters`, `bowlers`, `recentBalls`, `lastSeq`, `game`, `predictionWindow:{game,innings,over,open}` | 404 | MISMATCH found and fixed: missing state now returns 404 — `match/MatchController.java` |
+| `GET /api/matches/{id}/balls?since=N` | Public | `since` defaults to 0 | 200 `{balls:[Ball]}`, every row with `seq > N`, ascending, no cap | 400 malformed `since`; 404 | MISMATCH found and fixed: null fields are JSON null and the undocumented `createdAt` field was removed — `match/MatchController.java` |
+| `POST /api/matches/{id}/predictions` | Fan/admin | `{innings,over,bucket}`; bucket `0-5`, `6-10`, or `11+` | 201 `{id,innings,over,bucket,locked:false}` | 400 invalid; 401; 409 `DUPLICATE` or `LOCKED` | MISMATCH found and fixed: body validation now enforces positive innings/over and allowed bucket — `match/FanController.java`, `match/PredictionService.java` |
+| `GET /api/matches/{id}/leaderboard` | Public | — | 200 `{leaderboard:[{rank,userId,name,points,correct,total}]}` | 404 for unknown match | OK — `match/FanController.java`, `match/PredictionService.java` |
+| `GET /api/matches/{id}/chat` | Public | — | 200 `{messages:[last 50 visible messages]}` | 404 for unknown match | OK — `match/FanController.java`, `match/ChatService.java` |
+| `POST /api/matches/{id}/chat` | Fan/admin | `{text}` 1–280 chars | 201 message | 400 invalid; 401; 422 `BLOCKED`; 429 `RATE_LIMITED` with `Retry-After` | MISMATCH found and fixed: request validation now enforces nonblank text and max 280 — `match/FanController.java`; service enforces full range/status — `match/ChatService.java` |
+| `POST /api/matches/{id}/ask` | Fan/admin | `{question}` 1–300 chars | 200 `{answer,grounded}` | 400 invalid; 401; 404; 429 | MISMATCH found and fixed: request validation now enforces nonblank text and max 300 — `ai/AskController.java`; unsupported questions return the documented false answer — `ai/AskService.java` |
+| `POST /api/matches/{id}/simulate` | Admin | Optional `{action:"step"|"pause"|"resume"|"reset",count}`; empty body steps once | 200 `{lastSeq,running}` | 400 invalid action/count; 401; 403 | OK — `common/SecurityConfig.java`, `match/MatchController.java`, `sim/SimulatorService.java` |
+
+Validation and malformed JSON errors use HTTP 400 and the common error shape. Security failures are explicitly serialized as JSON by `SecurityConfig`. Rate limit errors include `Retry-After: 10`.
+
+## Ball JSON
+
+REST replay and WebSocket ball events use the same fields. Nullable values remain JSON `null`; no undocumented timestamp is added.
+
+```json
+{
+  "type": "ball", "seq": 412, "matchId": "demo", "game": 2,
+  "innings": 1, "over": 7, "ballInOver": 3,
+  "striker": "A. Rao", "nonStriker": "V. Iyer", "bowler": "M. Khan",
+  "runsBat": 4, "extras": 0, "extraType": null, "legal": true,
+  "wicket": null,
+  "score": {"runs":58,"wickets":2,"legalBalls":39,"overs":"6.3","runRate":8.92,"target":null},
+  "commentary": "template line, later replaced by AI"
+}
+```
+
+## WebSocket `/ws?matchId=<id>&since=<seq>`
+
+The socket is public to read. Without `since`, it starts live at the newest sequence. With `since=N`, it replays every stored ball whose sequence is greater than N, in ascending order, then transitions to live delivery. On a gap, the server backfills from persisted balls. Reconnect clients with their last received sequence; clients should ignore duplicates. `seq` never resets across games or reset actions.
+
+| Type | Fields | Sequence field |
+| --- | --- | --- |
+| `ball` | Exact Ball JSON above | `seq` (monotonic per match) |
+| `commentary` | `{type:"commentary",ballSeq,text}` | No `seq` |
+| `chat` | `{type:"chat",message}` | No `seq` |
+| `prediction_window` | `{type,game,innings,over,open}` | No `seq` |
+| `leaderboard` | `{type,leaderboard}` | No `seq` |
+| `innings_summary` | `{type,game,innings,text,highlights}` | No `seq` |
+| `ping` | `{type:"ping"}` | No `seq` |
+
+Audit result: the original ball wire included `createdAt`, null values were converted to empty strings, and heartbeat used a WebSocket control frame. These were mismatches and are fixed in `match/MatchController.java` and `realtime/LiveHub.java`. `prediction_window` is emitted after delivery commit from `sim/SimulatorService.java`. Static inspection confirms Compose defines both app instances behind Nginx with Redis shared; this was not runtime-tested.
+
