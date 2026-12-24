@@ -15,10 +15,10 @@ You are the lead engineer building **Krikbuzz Live**, a mobile-first real-time c
 
 ## Stack
 - Backend: Java 21, Spring Boot 4.1.x, Maven. Spring Web MVC, Security, Data JPA, Validation, plain `TextWebSocketHandler` (NOT STOMP), Flyway, Spring Data Redis.
-- Database: PostgreSQL. Cache/pub-sub: Redis. Passwords: BCrypt. Auth: JWT (HS256), Bearer header.
+- Database: MySQL 8.4 locally, TiDB Cloud Starter (MySQL-compatible, free) when deployed; driver mysql-connector-j, migrations with spring-boot-starter-flyway and flyway-mysql. No stored procedures or triggers. Use JSON, never jsonb. Cache/pub-sub: Redis. Passwords: BCrypt. Auth: JWT (HS256), Bearer header.
 - Frontend: React + TypeScript + Vite + Tailwind + React Router. Native WebSocket. `vite-plugin-pwa` in the bonus phase.
 - One deployable: a multi-stage Dockerfile builds React into Spring's static resources. Same origin, so no CORS. SPA routes forward to index.html.
-- `docker-compose.yml`: postgres, redis, app1, app2, nginx (round robin, WebSocket upgrade) to prove two-instance scaling.
+- `docker-compose.yml`: mysql, redis, app1, app2, nginx (round robin, WebSocket upgrade) to prove two-instance scaling.
 - Repo: `backend/`, `frontend/`, `docs/`, `scripts/`. Backend packages: auth, match, sim, realtime, prediction, chat, ai, common.
 
 ## API contract
@@ -107,7 +107,7 @@ match_state(match_id pk, game, innings, legal_balls, runs, wickets, target, stri
 balls(match_id, seq, game, innings, over_no, ball_in_over, striker, non_striker, bowler, runs_bat, extras, extra_type, legal, wicket_type, player_out, runs_total, wickets_total, legal_balls_total, commentary, commentary_source, created_at, primary key(match_id, seq)); index(match_id, game, innings, over_no)
 predictions(id, user_id, match_id, game, innings, over_no, bucket, points, scored_at, created_at, unique(user_id, match_id, game, innings, over_no))
 chat_messages(id, match_id, user_id, text, status, created_at)
-innings_summaries(match_id, game, innings, text, highlights jsonb)
+innings_summaries(match_id, game, innings, text, highlights json)
 
 ## Frontend (design for a 360 px phone first)
 - Match page: sticky scoreboard (runs/wickets, overs, run rate, target, batters, bowler, this-over dots), connection banner, tabs: Commentary, Predict, Leaderboard, Chat, Ask.

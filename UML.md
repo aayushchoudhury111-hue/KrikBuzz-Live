@@ -40,7 +40,7 @@ flowchart TB
     CHAT[Chat service]
     AI[AI service]
   end
-  PG[(PostgreSQL)]
+  PG[(MySQL)]
   RD[(Redis)]
   LLM[[Gemini / Groq]]
   UI -->|HTTPS| SEC --> API
@@ -130,7 +130,7 @@ erDiagram
 ```mermaid
 sequenceDiagram
   participant S as Simulator
-  participant D as PostgreSQL
+  participant D as MySQL
   participant R as Redis
   participant H as Hub
   participant F as Fan
@@ -154,7 +154,7 @@ sequenceDiagram
 sequenceDiagram
   participant F as Fan
   participant A as API
-  participant D as PostgreSQL
+  participant D as MySQL
   participant S as Simulator
   F->>A: POST prediction, over 8
   A->>D: lock match_state, check over 8 not started
@@ -175,7 +175,7 @@ sequenceDiagram
   participant F as Fan
   participant A as AskService
   participant L as LLM
-  participant D as PostgreSQL
+  participant D as MySQL
   F->>A: who is the top scorer?
   A->>L: map question to an intent
   L-->>A: TOP_SCORER

@@ -1,27 +1,28 @@
 services:
-  postgres:
-    image: postgres:17-alpine
+  mysql:
+    image: mysql:8.4
     environment:
-      POSTGRES_DB: krikbuzz
-      POSTGRES_USER: krikbuzz
-      POSTGRES_PASSWORD: krikbuzz
-    ports: ["5432:5432"]
+      MYSQL_DATABASE: krikbuzz
+      MYSQL_USER: krikbuzz
+      MYSQL_PASSWORD: krikbuzz
+      MYSQL_ROOT_PASSWORD: localroot
+    ports: ["3307:3306"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U krikbuzz"]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -plocalroot"]
       interval: 5s
-      timeout: 3s
-      retries: 10
+      timeout: 5s
+      retries: 20
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
   app:
     build: .
     environment:
-      DATABASE_URL: jdbc:postgresql://postgres:5432/krikbuzz
+      DATABASE_URL: jdbc:mysql://mysql:3306/krikbuzz
       DATABASE_USER: krikbuzz
       DATABASE_PASSWORD: krikbuzz
       REDIS_URL: redis://redis:6379
     ports: ["8080:8080"]
     depends_on:
-      postgres: { condition: service_healthy }
+      mysql: { condition: service_healthy }
       redis: { condition: service_started }
