@@ -1,0 +1,3 @@
+package com.krikbuzz.auth;
+import jakarta.persistence.*; import java.time.Instant;
+@Entity @Table(name="users") public class UserEntity { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) public Long id; @Column(nullable=false,unique=true) public String email; @Column(nullable=false) public String name; @Column(name="password_hash",nullable=false) public String passwordHash; @Column(nullable=false) public String role; @Column(name="created_at",nullable=false) public Instant createdAt=Instant.now(); protected UserEntity(){} public UserEntity(String e,String n,String p,String r){email=e;name=n;passwordHash=p;role=r;} }

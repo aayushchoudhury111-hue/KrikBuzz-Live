@@ -1,0 +1,2 @@
+package com.krikbuzz.match; import jakarta.persistence.*;
+@Entity @Table(name="matches") public class MatchEntity {@Id public String id;public String title;@Column(name="team_a") public String teamA;@Column(name="team_b") public String teamB;public String status;protected MatchEntity(){} public MatchEntity(String id,String title,String a,String b,String status){this.id=id;this.title=title;teamA=a;teamB=b;this.status=status;}}

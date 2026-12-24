@@ -1,0 +1,1 @@
+package com.krikbuzz.match; import java.util.List; import org.springframework.data.jpa.repository.JpaRepository; public interface BallRepository extends JpaRepository<BallEntity,BallKey>{List<BallEntity> findByMatchIdAndSeqGreaterThanOrderBySeqAsc(String matchId,long seq);List<BallEntity> findTop20ByMatchIdOrderBySeqDesc(String matchId);}

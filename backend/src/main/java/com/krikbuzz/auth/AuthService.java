@@ -1,0 +1,7 @@
+package com.krikbuzz.auth;
+import java.util.*; import org.springframework.http.HttpStatus; import org.springframework.security.crypto.password.PasswordEncoder; import org.springframework.stereotype.Service; import org.springframework.web.server.ResponseStatusException;
+@Service public class AuthService {private final UserRepository users;private final PasswordEncoder passwords;private final JwtService jwt;public AuthService(UserRepository u,PasswordEncoder p,JwtService j){users=u;passwords=p;jwt=j;}
+ public Map<String,Object> signup(String email,String password,String name){String e=email.trim().toLowerCase(Locale.ROOT);if(password.length()<8||name.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid signup details");if(users.findByEmail(e).isPresent())throw new ResponseStatusException(HttpStatus.CONFLICT,"Email already exists");return response(users.save(new UserEntity(e,name.trim(),passwords.encode(password),"FAN")));}
+ public Map<String,Object> login(String email,String password){var u=users.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid credentials"));if(!passwords.matches(password,u.passwordHash))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid credentials");return response(u);}
+ private Map<String,Object> response(UserEntity u){return Map.of("token",jwt.create(u.email,u.role),"user",Map.of("id",u.id,"email",u.email,"name",u.name,"role",u.role.toLowerCase(Locale.ROOT)));}
+}
