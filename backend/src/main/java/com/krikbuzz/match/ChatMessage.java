@@ -1,0 +1,3 @@
+package com.krikbuzz.match;
+import jakarta.persistence.*; import java.time.Instant;
+@Entity @Table(name="chat_messages") public class ChatMessage { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) public Long id; @Column(name="match_id",nullable=false) public String matchId; @Column(name="user_id",nullable=false) public Long userId; @Column(nullable=false,length=280) public String text; @Column(nullable=false) public String status="VISIBLE"; @Column(name="created_at") public Instant createdAt=Instant.now(); protected ChatMessage(){} public ChatMessage(String m,Long u,String t){matchId=m;userId=u;text=t;} }
