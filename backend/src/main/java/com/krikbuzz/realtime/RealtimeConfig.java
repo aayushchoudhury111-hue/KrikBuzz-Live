@@ -10,8 +10,9 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
+import org.springframework.scheduling.annotation.EnableAsync;
 
-@Configuration @EnableWebSocket
+@Configuration @EnableWebSocket @EnableAsync
 public class RealtimeConfig implements WebSocketConfigurer {
  private final LiveHub hub;
  public RealtimeConfig(LiveHub hub){this.hub=hub;}

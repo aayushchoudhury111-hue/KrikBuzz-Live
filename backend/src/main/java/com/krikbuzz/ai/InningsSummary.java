@@ -1,0 +1,3 @@
+package com.krikbuzz.ai;
+import jakarta.persistence.*; import java.time.Instant;
+@Entity @Table(name="innings_summaries") @IdClass(InningsSummaryKey.class) public class InningsSummary {@Id @Column(name="match_id") public String matchId;@Id public int game;@Id public int innings;@Column(nullable=false,length=2000) public String text;@Column(nullable=false,columnDefinition="json") public String highlights;@Column(name="created_at") public Instant createdAt=Instant.now();public InningsSummary(){}public InningsSummary(String m,int g,int i,String t,String h){matchId=m;game=g;innings=i;text=t;highlights=h;}}
