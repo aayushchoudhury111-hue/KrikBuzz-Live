@@ -102,14 +102,14 @@ export function useScorecard(game: number | undefined, seq: number | undefined) 
       const requested = wanted.current;
       try {
         const r = await fetch('/api/matches/demo/scorecard');
-        if (!r.ok) throw Error('Scorecard unavailable');
+        if (!r.ok) throw Error(`Scorecard request failed (HTTP ${r.status}).`);
         const result = await r.json() as GameScorecard;
         if (result.game === wanted.current.game) {
           writePublicCache('krikbuzz-public-scorecard-v1', result);
           setData(result); setError('');
         }
-      } catch {
-        setError('Scorecard unavailable.');
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Scorecard unavailable.');
       } finally {
         running.current = false;
         if (wanted.current.game !== requested.game || wanted.current.seq !== requested.seq) setRetry(n => n + 1);

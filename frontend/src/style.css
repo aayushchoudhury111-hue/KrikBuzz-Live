@@ -64,6 +64,7 @@ h3 { font-size: 14px; margin: 13px 0 7px; }
 .figures th:first-child, .figures td:first-child { text-align: left; padding-left: 0; }
 .figures thead th { color: var(--muted); font-weight: 600; font-size: 11px; }
 .figures tbody th { font-weight: 670; }
+.leaderboard-table td:nth-child(2), .leaderboard-table thead th:nth-child(2) { text-align: left; }
 .strike-mark { color: var(--accent); }
 .fact-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 0; }
 .fact-row h3 { margin: 0 0 4px; color: var(--muted); font-size: 11px; }
@@ -117,8 +118,7 @@ input, textarea { min-width: 0; border: 1px solid var(--line); border-radius: 3p
 }
 @media (min-width: 960px) {
   .content-grid { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); }
-  .side-column { display: block; align-self: start; background: var(--surface); border: 1px solid var(--line); border-radius: 3px; }
-  .side-column section + section { margin: 0 20px; padding: 15px 0 20px; }
+  .side-column { display: block; align-self: start; }
   .side-column p { font-size: 13px; }
   .text-link { border: 0; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
   .match-tabs button { padding-left: 16px; padding-right: 16px; }

@@ -43,7 +43,7 @@ function App() {
     if (fans.token) fans.logout();
     else { fans.setError(''); fans.setAuthOpen(true); }
   };
-  const needsData = ['Live', 'Scorecard', 'Commentary', 'Overs', 'Match info'].includes(tab);
+  const needsData = tab === 'Scorecard' || tab === 'Overs';
   return <div className="centre">
     <MatchHeader card={card} status={status} account={fans.token ? `${fans.userName} · Log out` : 'Log in'} onAccount={account} />
     <div className="centre-body">
@@ -61,17 +61,17 @@ function App() {
           {tab === 'Live' && scorecard.data && card && scorecard.data.lastSeq < card.lastSeq &&
             <p className="status-note" role="status">Updating detailed figures…</p>}
           {tab === 'Live' && <LivePanel card={card} data={scorecard.data} balls={balls} />}
-          {tab === 'Scorecard' && (card && !scorecard.data && !scorecard.error ? <Empty>Loading scorecard…</Empty> : <ScorecardPanel data={scorecard.data} />)}
+          {tab === 'Scorecard' && (!scorecard.data
+            ? <Empty>{scorecard.error ? 'Scorecard details are unavailable.' : 'Loading scorecard…'}</Empty>
+            : <ScorecardPanel data={scorecard.data} />)}
           {tab === 'Commentary' && <>{summary && <aside className="summary"><h3>Innings summary</h3><p>{summary}</p></aside>}
             {!card ? <Empty>Loading commentary…</Empty> : <CommentaryPanel balls={balls} />}</>}
-          {tab === 'Overs' && <OversPanel data={scorecard.data} />}
-          {tab === 'Match info' && <MatchInfo card={card} data={scorecard.data} />}
+          {tab === 'Overs' && (!scorecard.data && !scorecard.error ? <Empty>Loading overs…</Empty> : <OversPanel data={scorecard.data} />)}
+          {tab === 'Match info' && <MatchInfo card={card} balls={balls} />}
           {['Predict', 'Leaderboard', 'Chat', 'Ask'].includes(tab) && <FanPanel tab={tab} fans={fans} card={card} />}
         </main>
         <aside className="side-column" aria-label="Match at a glance">
           <section><h2>Recent overs</h2><OverGroups balls={currentBalls} limit={3} /></section>
-          <section><h2>Match information</h2><p>{card?.title ?? 'Loading match…'}</p>
-            <button className="text-link" onClick={() => setTab('Match info')}>View match info</button></section>
         </aside>
       </div>
     </div>

@@ -9,6 +9,14 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class AskServiceTest {
+ @Test void suggestedCurrentPlayerQuestionsAreGroundedWithoutAProvider(){
+  llm.available=false;
+  assertEquals("At the crease: A. Rao and V. Iyer.",service.ask("demo","fan","Who are the current batters?").answer());
+  assertEquals("Current bowler: M. Khan.",service.ask("demo","fan","Who is the current bowler?").answer());
+  assertTrue(service.ask("demo","fan","What is the score?").grounded());
+  assertTrue(service.ask("demo","fan","What is the current run rate?").grounded());
+  assertEquals(0,llm.calls);
+ }
  private static MatchEntity demoMatch(){var match=new MatchEntity("demo","Krikbuzz Live","Mumbai Meteors","Delhi Dynamos","LIVE");match.venueName="Meteors Cricket Ground, Mumbai";match.stadiumType="Open-air cricket ground";return match;}
  private MatchRepository matches;private MatchStateRepository states;private BallRepository balls;private FakeLlm llm;private AskService service;private MatchState state;
  @BeforeEach void setup(){state=new MatchState("demo");state.runs=37;state.wickets=2;state.legalBalls=30;matches=proxy(MatchRepository.class,(method,args)->method.getName().equals("findById")?Optional.of(demoMatch()):method.getName().equals("existsById"));states=proxy(MatchStateRepository.class,(method,args)->method.getName().equals("findById")?Optional.of(state):defaultValue(method));balls=proxy(BallRepository.class,(method,args)->method.getName().equals("findByMatchIdAndGameOrderBySeqAsc")?List.of():defaultValue(method));llm=new FakeLlm(true,"{\"intent\":\"UNSUPPORTED\",\"params\":{}}");service=new AskService(matches,states,balls,llm,new ObjectMapper());}
