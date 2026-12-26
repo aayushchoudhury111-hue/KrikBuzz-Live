@@ -47,4 +47,24 @@ class AskServiceTest {
         when(matches.findById("demo")).thenReturn(Optional.of(new MatchEntity("demo","Live","A","B","LIVE")));
         assertFalse(service.ask("demo","fan","Where is the match happening?").grounded());
     }
+    @Test void answersRecordedRolesAndVenueDetails() {
+        MatchEntity match=new MatchEntity("demo","Live","Mumbai Meteors","Delhi Dynamos","LIVE");
+        match.teamACaptain="A. Rao"; match.teamBCaptain="N. Shah";
+        match.teamAWicketkeeper="V. Iyer"; match.teamBWicketkeeper="K. Patel";
+        match.venueName="Meteors Cricket Ground, Mumbai"; match.venueCity="Mumbai";
+        match.stadiumType="Open-air cricket ground";
+        when(matches.findById("demo")).thenReturn(Optional.of(match));
+        assertTrue(service.ask("demo","a","Who is the captain?").answer().contains("N. Shah"));
+        assertEquals("Delhi Dynamos wicketkeeper: K. Patel.",
+                service.ask("demo","b","Who is the wicket keeper of Delhi?").answer());
+        assertEquals("Mumbai Meteors captain: A. Rao.",
+                service.ask("demo","c","Who is the Mumbai Meteors captain?").answer());
+        assertEquals("Venue city: Mumbai.",service.ask("demo","d","Where is the stadium?").answer());
+        assertEquals("Stadium type: Open-air cricket ground.",
+                service.ask("demo","e","What is the stadium type?").answer());
+        assertTrue(service.ask("demo","f","Tell me about the stadium").answer().contains("Meteors Cricket Ground"));
+        assertFalse(service.ask("demo","g","What is the stadium capacity?").grounded());
+        assertFalse(service.ask("demo","h","Who is the captain of Australia?").grounded());
+        assertFalse(service.ask("demo","i","Who will win?").grounded());
+    }
 }

@@ -20,7 +20,35 @@ final class MatchQuestionResolver {
                 .replaceAll("\\s+", " ").replaceAll("[?!]+$", "").trim();
         q = q.replaceFirst("^(?:please |can you (?:tell me|show me) |tell me |show me )", "")
                 .replaceFirst(" (?:in|for|of) (?:this|the current|the) (?:match|innings)$", "")
-                .replaceFirst(" please$", "").trim();
+                .replaceFirst(" please$", "").replace("wicket keeper", "wicketkeeper")
+                .replace("wicket-keeper", "wicketkeeper").trim();
+        // Roles are match metadata, never inferred from who faced or bowled a ball.
+        Matcher role = Pattern.compile(
+                "(?:who(?: is|'s) (?:the )?(?:(.+?) )?(captain|skipper|wicket[ -]?keeper|keeper|wicket[ -]?keeper batsman)"
+                + "|who (?:keeps|is keeping) wicket)(?: (?:of|for) (.+))?").matcher(q);
+        if (role.matches()) {
+            String before = role.group(1), after = role.group(3);
+            if (before != null && after != null) return null;
+            String team = before != null ? before : after;
+            String intent = role.group(2) == null || role.group(2).contains("keeper") || role.group(2).contains("keep")
+                    ? "WICKETKEEPER" : "CAPTAIN";
+            return new AskService.Choice(intent, team == null ? Map.of() : Map.of("team", team));
+        }
+        if (q.matches("(?:what(?: is|'s)|what's|which) (?:the )?(?:stadium|ground|venue)(?: name)?(?: called)?(?: hosting (?:this|the) match)?")
+                || q.matches("(?:which|what) (?:stadium|ground|venue) is (?:this|the) match (?:at|in|being played at)")) return choice("VENUE");
+        if (q.matches("where (?:is|are) (?:the )?(?:stadium|ground|venue)(?: located| situated)?")
+                || q.matches("(?:what|which) city (?:is|hosts) (?:the )?(?:stadium|ground|venue)(?: in)?")) return choice("VENUE_CITY");
+        if (q.matches("(?:what(?: is|'s)|what's) (?:the )?(?:type of (?:the )?(?:stadium|ground|venue)|(?:stadium|ground|venue) type)")
+                || q.matches("is (?:the )?(?:stadium|ground|venue) (?:indoor or outdoor|outdoor or indoor|indoor|outdoor|open air|open-air)")) return choice("STADIUM_TYPE");
+        if (q.matches("(?:about |describe |what (?:is|are) )?(?:the )?(?:stadium|ground|venue)(?: like| details| information)?"))
+            return choice("VENUE_DETAILS");
+        if (q.matches("(?:what(?: is|'s) )?(?:the )?(?:stadium|ground|venue) capacity")
+                || q.matches("what(?: is|'s) (?:the )?capacity of (?:the )?(?:stadium|ground|venue)")
+                || q.matches("how many (?:people|seats|spectators) (?:does|can) (?:the )?(?:stadium|ground|venue) (?:hold|seat)"))
+            return choice("VENUE_CAPACITY");
+        if (q.matches("(?:what(?: is|'s) )?(?:the )?pitch (?:like|type|conditions|condition)")
+                || q.matches("how (?:is|does) (?:the )?pitch(?: play)?"))
+            return choice("PITCH");
         if (q.matches("(?:what(?: is|'s) |what's the )?(?:the )?(?:current |live )?(?:score|scorecard)")
                 || q.matches("what is (?:the )?(?:current |live )?score")) return choice("SCORE");
         if (q.matches("(?:who (?:is|are|'s) |who's )" + CURRENT
@@ -44,7 +72,6 @@ final class MatchQuestionResolver {
         if (q.matches("(?:what(?: is|'s) |what's )?(?:the )?extras|how many extras")) return choice("EXTRAS");
         if (q.matches("how many (?:runs|wickets) (?:are there|have fallen|have been scored|are scored)")) return choice("SCORE");
         if (q.matches("(?:where (?:is|are) (?:the )?match (?:happening|being played|held)|where is the match)")) return choice("VENUE");
-        if (q.matches("(?:what(?: is|'s) |what's )?(?:the )?(?:stadium type|type of stadium)")) return choice("STADIUM_TYPE");
         Matcher over = OVER.matcher(q);
         if (over.matches()) return new AskService.Choice("OVER_RUNS", Map.of("over", Integer.parseInt(over.group(1))));
 

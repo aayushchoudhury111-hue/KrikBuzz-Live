@@ -4,6 +4,7 @@ import com.krikbuzz.match.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -11,14 +12,19 @@ import org.springframework.web.server.ResponseStatusException;
 public class AskService {
  public record Choice(String intent, Map<String,Object> params) {}
  public record Answer(String answer, boolean grounded) {}
- private static final String UNSUPPORTED="I can answer supported questions about this match's score, players, overs and wickets.";
+ private static final String UNSUPPORTED="I don't have enough information to answer that. I can help with the score, batters, bowlers, captains, wicketkeepers, venue and recorded match statistics.";
  private final MatchRepository matches;
  private final MatchStateRepository states;
  private final BallRepository balls;
+ private final AskIntentAssistant intentAssistant;
  private final Map<String,ArrayDeque<Long>> limits=new ConcurrentHashMap<>();
 
  public AskService(MatchRepository matches, MatchStateRepository states, BallRepository balls) {
-  this.matches=matches; this.states=states; this.balls=balls;
+  this(matches,states,balls,null);
+ }
+ @Autowired
+ public AskService(MatchRepository matches, MatchStateRepository states, BallRepository balls, AskIntentAssistant intentAssistant) {
+  this.matches=matches; this.states=states; this.balls=balls; this.intentAssistant=intentAssistant;
  }
  public Answer ask(String match,String user,String question) {
   if(question==null||question.isBlank()||question.length()>300)
@@ -26,6 +32,7 @@ public class AskService {
   if(!matches.existsById(match)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found");
   rateLimit(user);
   Choice choice=MatchQuestionResolver.resolve(question,List.of());
+  if(choice==null && intentAssistant!=null)choice=intentAssistant.resolve(question);
   if(choice==null && !MatchQuestionResolver.mayAskForPlayerStats(question)) return unsupported();
   MatchState state=states.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
   switch(choice==null?"":choice.intent()) {
@@ -33,11 +40,27 @@ public class AskService {
    case "CURRENT_BOWLER": return new Answer("Current bowler: "+state.bowler+".",true);
    case "STRIKER": return new Answer("On strike: "+state.striker+".",true);
    case "NON_STRIKER": return new Answer("Non-striker: "+state.nonStriker+".",true);
-   case "VENUE", "STADIUM_TYPE": {
+   case "CAPTAIN", "WICKETKEEPER": {
     MatchEntity info=matches.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
-    String value=choice.intent().equals("VENUE")?info.venueName:info.stadiumType;
+    return roleAnswer(info,choice);
+   }
+   case "VENUE_DETAILS": {
+    MatchEntity info=matches.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
+    List<String> details=new ArrayList<>();
+    if(info.venueName!=null&&!info.venueName.isBlank())details.add("Venue: "+info.venueName);
+    if(info.venueCity!=null&&!info.venueCity.isBlank())details.add("City: "+info.venueCity);
+    if(info.stadiumType!=null&&!info.stadiumType.isBlank())details.add("Type: "+info.stadiumType);
+    return details.isEmpty()?new Answer("Venue details are not recorded for this match.",false)
+      :new Answer(String.join(". ",details)+".",true);
+   }
+   case "VENUE_CAPACITY": return new Answer("Stadium capacity is not recorded for this match.",false);
+   case "PITCH": return new Answer("Pitch conditions are not recorded for this match.",false);
+   case "VENUE", "VENUE_CITY", "STADIUM_TYPE": {
+    MatchEntity info=matches.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
+    String value=switch(choice.intent()){case "VENUE"->info.venueName;case "VENUE_CITY"->info.venueCity;default->info.stadiumType;};
+    String label=switch(choice.intent()){case "VENUE"->"Venue: ";case "VENUE_CITY"->"Venue city: ";default->"Stadium type: ";};
     return value==null||value.isBlank()?new Answer("Venue information is unavailable for this match.",false)
-      :new Answer((choice.intent().equals("VENUE")?"Venue: ":"Stadium type: ")+value+".",true);
+      :new Answer(label+value+".",true);
    }
    case "SCORE", "RUN_RATE", "REQUIRED_RATE": return answer(choice.intent(),choice.params(),state,List.of());
   }
@@ -46,6 +69,34 @@ public class AskService {
   if(choice==null) choice=MatchQuestionResolver.resolve(question,data);
   if(choice==null) return unsupported();
   return answer(choice.intent(),choice.params(),state,data);
+ }
+ private Answer roleAnswer(MatchEntity match,Choice choice) {
+  boolean captain=choice.intent().equals("CAPTAIN");
+  String role=captain?"Captain":"Wicketkeeper";
+  String a=captain?match.teamACaptain:match.teamAWicketkeeper;
+  String b=captain?match.teamBCaptain:match.teamBWicketkeeper;
+  Object requested=choice.params().get("team");
+  if(requested instanceof String team) {
+   if(team.equals("current")||team.equals("current match")) team="";
+   if(!team.isBlank()) {
+    boolean isA=matchesTeam(team,match.teamA),isB=matchesTeam(team,match.teamB);
+    if(isA==isB)return new Answer("I couldn't identify that team in this match.",false);
+    String name=isA?a:b,teamName=isA?match.teamA:match.teamB;
+    return name==null||name.isBlank()?new Answer(role+" information is unavailable for "+teamName+".",false)
+      :new Answer(teamName+" "+role.toLowerCase(Locale.ROOT)+": "+name+".",true);
+   }
+  }
+  List<String> entries=new ArrayList<>();
+  if(a!=null&&!a.isBlank())entries.add(match.teamA+": "+a);
+  if(b!=null&&!b.isBlank())entries.add(match.teamB+": "+b);
+  return entries.isEmpty()?new Answer(role+" information is unavailable for this match.",false)
+    :new Answer(role+" — "+String.join("; ",entries)+".",true);
+ }
+ private boolean matchesTeam(String requested,String name) {
+  if(name==null)return false;
+  String team=name.toLowerCase(Locale.ROOT).trim();
+  String query=requested.toLowerCase(Locale.ROOT).replaceFirst("^the ","").trim();
+  return team.equals(query)||Arrays.asList(team.split("\\s+")).contains(query);
  }
  private void rateLimit(String user) {
   long now=System.currentTimeMillis();
