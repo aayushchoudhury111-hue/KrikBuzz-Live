@@ -11,7 +11,7 @@ All times are ISO-8601 UTC. All errors use `{ "error": "CODE", "message": "..." 
 | `POST /api/auth/login` | Public | `{email,password}` | 200 signup shape | 400 invalid; 401 credentials | OK — `auth/AuthController.java`, `auth/AuthService.java` |
 | `GET /api/matches` | Public | — | 200 `{matches:[{id,title,teams,status}]}` | — | OK — `match/MatchController.java` |
 | `GET /api/matches/{id}` | Public | — | 200 scorecard with `score`, `batters`, `bowlers`, `battingFigures:[{name,runs,balls,fours,sixes}]`, `bowlingFigures:[{name,overs,legalBalls,runs,wickets}]`, `recentBalls`, `lastSeq`, `game`, `predictionWindow:{game,innings,over,open}` | 404 | OK — `match/MatchController.java`, `match/InningsFigures.java`; figures are computed from stored balls for the current game and innings |
-| `GET /api/matches/{id}/balls?since=N` | Public | `since` defaults to 0 | 200 `{balls:[Ball]}`, every row with `seq > N`, ascending, no cap | 400 malformed `since`; 404 | MISMATCH found and fixed: null fields are JSON null and the undocumented `createdAt` field was removed — `match/MatchController.java` |
+| `GET /api/matches/{id}/balls?since=N` | Public | `since` defaults to 0 | 200 `{balls:[Ball]}`, every row with `seq > N`, ascending, no cap | 400 malformed `since`; 404 | OK — `match/MatchController.java` |
 | `POST /api/matches/{id}/predictions` | Fan/admin | `{innings,over,bucket}`; bucket `0-5`, `6-10`, or `11+` | 201 `{id,innings,over,bucket,locked:false}` | 400 invalid; 401; 409 `DUPLICATE` or `LOCKED` | MISMATCH found and fixed: body validation now enforces positive innings/over and allowed bucket — `match/FanController.java`, `match/PredictionService.java` |
 | `GET /api/matches/{id}/leaderboard` | Public | — | 200 `{leaderboard:[{rank,userId,name,points,correct,total}]}` | 404 for unknown match | OK — `match/FanController.java`, `match/PredictionService.java` |
 | `GET /api/matches/{id}/chat` | Public | — | 200 `{messages:[last 50 visible messages]}` | 404 for unknown match | OK — `match/FanController.java`, `match/ChatService.java` |
@@ -23,7 +23,7 @@ Validation and malformed JSON errors use HTTP 400 and the common error shape. Se
 
 ## Ball JSON
 
-REST replay and WebSocket ball events use the same fields. Nullable values remain JSON `null`; no undocumented timestamp is added.
+REST replay and WebSocket ball events use the same fields. Nullable values remain JSON `null`. `createdAt` is the stored ball timestamp as an ISO-8601 UTC string, including on replay and events relayed through Redis.
 
 ```json
 {
@@ -33,7 +33,7 @@ REST replay and WebSocket ball events use the same fields. Nullable values remai
   "runsBat": 4, "extras": 0, "extraType": null, "legal": true,
   "wicket": null,
   "score": {"runs":58,"wickets":2,"legalBalls":39,"overs":"6.3","runRate":8.92,"target":null},
-  "commentary": "template line, later replaced by AI"
+  "commentary": "template line, later replaced by AI", "createdAt": "2026-01-02T03:04:05Z"
 }
 ```
 
@@ -51,5 +51,5 @@ The socket is public to read. Without `since`, it starts live at the newest sequ
 | `innings_summary` | `{type,game,innings,text,highlights}` | No `seq` |
 | `ping` | `{type:"ping"}` | No `seq` |
 
-Audit result: the original ball wire included `createdAt`, null values were converted to empty strings, and heartbeat used a WebSocket control frame. These were mismatches and are fixed in `match/MatchController.java` and `realtime/LiveHub.java`. `prediction_window` is emitted after delivery commit from `sim/SimulatorService.java`. Static inspection confirms Compose defines both app instances behind Nginx with Redis shared; this was not runtime-tested.
+The ball timestamp is included by `match/MatchController.java` and `realtime/LiveHub.java`. `prediction_window` is emitted after delivery commit from `sim/SimulatorService.java`.
 
