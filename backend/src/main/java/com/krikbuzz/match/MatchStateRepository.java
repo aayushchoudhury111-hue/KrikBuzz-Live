@@ -1,1 +1,11 @@
-package com.krikbuzz.match; import jakarta.persistence.LockModeType; import java.util.Optional; import org.springframework.data.jpa.repository.*; import org.springframework.data.repository.query.Param; public interface MatchStateRepository extends JpaRepository<MatchState,String>{@Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select s from MatchState s where s.matchId=:id") Optional<MatchState> locked(@Param("id") String id);}
+package com.krikbuzz.match;
+
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface MatchStateRepository extends JpaRepository<MatchState, String> {
+    @Query(value = "SELECT * FROM match_state WHERE match_id = :id FOR UPDATE", nativeQuery = true)
+    Optional<MatchState> locked(@Param("id") String id);
+}
