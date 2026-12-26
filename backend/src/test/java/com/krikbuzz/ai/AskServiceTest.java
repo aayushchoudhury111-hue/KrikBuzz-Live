@@ -82,4 +82,17 @@ class AskServiceTest {
         assertEquals("At the crease: A. Rao and V. Iyer.",
                 service.ask("demo","e","Who is the current batsman?").answer());
     }
+    @Test void answersHindiAndHinglishFromStoredTeams() {
+        MatchEntity match=new MatchEntity("demo","Live","Mumbai Meteors","Delhi Dynamos","LIVE");
+        when(matches.findById("demo")).thenReturn(Optional.of(match));
+        var hindi=service.ask("demo","a","अब कौन सी टीम खेल रही है");
+        assertTrue(hindi.grounded());
+        assertTrue(hindi.answer().contains("Mumbai Meteors"));
+        state.innings=2;
+        var hinglish=service.ask("demo","b","ab konsi team khel rhi hai");
+        assertTrue(hinglish.grounded());
+        assertTrue(hinglish.answer().contains("Delhi Dynamos"));
+        assertFalse(service.ask("demo","c","kaun jeetega").grounded());
+        assertFalse(service.ask("demo","d","कौन जीतेगा").grounded());
+    }
 }

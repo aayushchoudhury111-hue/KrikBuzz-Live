@@ -27,18 +27,26 @@ public class AskService {
   this.matches=matches; this.states=states; this.balls=balls; this.intentAssistant=intentAssistant;
  }
  public Answer ask(String match,String user,String question) {
+  HindiQuestions.Language language=HindiQuestions.language(question);
+  return HindiQuestions.localize(askInternal(match,user,question,language),language);
+ }
+ private Answer askInternal(String match,String user,String question,HindiQuestions.Language language) {
   if(question==null||question.isBlank()||question.length()>300)
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Question must be 1-300 characters");
   if(!matches.existsById(match)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found");
   rateLimit(user);
-  Choice choice=MatchQuestionResolver.resolve(question,List.of());
-  if(choice==null && intentAssistant!=null && !MatchQuestionResolver.mayAskForPlayerStats(question))
+  boolean english=language==HindiQuestions.Language.ENGLISH;
+  if(!english && HindiQuestions.prediction(question))return unsupported();
+  Choice choice=english?MatchQuestionResolver.resolve(question,List.of()):HindiQuestions.resolve(question);
+  if(!english && choice==null && intentAssistant!=null)choice=intentAssistant.resolveHindi(question);
+  if(english && choice==null && intentAssistant!=null && !MatchQuestionResolver.mayAskForPlayerStats(question))
    choice=intentAssistant.resolve(question);
-  if(choice==null && !MatchQuestionResolver.mayAskForPlayerStats(question)) return unsupported();
+  if(choice==null && (!english || !MatchQuestionResolver.mayAskForPlayerStats(question))) return unsupported();
   MatchState state=states.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
   switch(choice==null?"":choice.intent()) {
    case "CURRENT_BATTERS": return new Answer("At the crease: "+state.striker+" and "+state.nonStriker+".",true);
    case "CURRENT_BOWLER": return new Answer("Current bowler: "+state.bowler+".",true);
+   case "WICKETS_COUNT": return new Answer("Wickets: "+state.wickets+".",true);
    case "BATTING_TEAM", "BOWLING_TEAM", "TEAMS_IN_PLAY": {
     MatchEntity info=matches.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
     // The simulator starts team A in innings 1 and team B in innings 2.

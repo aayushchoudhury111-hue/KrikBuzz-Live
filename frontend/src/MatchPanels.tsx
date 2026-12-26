@@ -59,7 +59,12 @@ export function OverGroups({ balls, limit = 4 }: { balls: Ball[]; limit?: number
       <span className="over-total">{deliveries.reduce((n, b) => n + b.runsBat + b.extras, 0)} runs</span>
     </div>) : <Empty>No deliveries recorded yet.</Empty>}</div>;
 }
-export function LivePanel({ card, data, balls }: { card: Card | null; data: GameScorecard | null; balls: Ball[] }) {
+export function teamsInPlay(card: Card | null) {
+  const innings = card?.predictionWindow.innings;
+  if (!card || (innings !== 1 && innings !== 2) || card.teams.length < 2) return null;
+  return { batting: card.teams[innings === 1 ? 0 : 1], bowling: card.teams[innings === 1 ? 1 : 0] };
+}
+export function LivePanel({ card, data, balls, compact = false }: { card: Card | null; data: GameScorecard | null; balls: Ball[]; compact?: boolean }) {
   const innings = data?.innings.find(i => i.number === card?.predictionWindow.innings);
   const current = balls.filter(b => b.innings === card?.predictionWindow.innings);
   const bowler = card?.bowlers[0];
@@ -79,8 +84,13 @@ export function LivePanel({ card, data, balls }: { card: Card | null; data: Game
     : lastWicket ? `${lastWicket.player ?? 'Unknown batter'} · ${lastWicket.runs}/${lastWicket.wicket}`
     : card?.score.wickets ? `Wickets: ${card.score.wickets} · details unavailable` : 'No wickets yet';
   const latest = current.at(-1);
+  const teams = teamsInPlay(card);
   if (!card) return <Empty>Loading live match…</Empty>;
   return <div className="panel-stack live-panel">
+    <div className="teams-in-play" aria-label="Teams in play">
+      <div><span>Batting</span><strong>{teams?.batting ?? 'Unavailable'}</strong></div>
+      <div><span>Bowling</span><strong>{teams?.bowling ?? 'Unavailable'}</strong></div>
+    </div>
     <section><h2>At the crease</h2>
       <Table caption="Current batting" headings={['Batter', 'R', 'B', '4s', '6s', 'SR']}
         rows={card.batters.map((name, i) => {
@@ -97,11 +107,11 @@ export function LivePanel({ card, data, balls }: { card: Card | null; data: Game
             return [name, b?.overs ?? '—', '—', b?.runs ?? '—', b?.wickets ?? '—',
               b && b.legalBalls ? (b.runs * 6 / b.legalBalls).toFixed(2) : '—'];
           })} />}</section>
-    <section className="fact-row"><div><h3>Partnership</h3><p>{liveStand
+    {!compact && <section className="fact-row"><div><h3>Partnership</h3><p>{liveStand
       ? `${liveStand.runs} (${liveStand.balls} balls)`
       : stand && !stand.endedWithWicket ? `${stand.runs} (${stand.balls} balls)` : '—'}</p></div>
-      <div><h3>Last wicket</h3><p>{wicketText}</p></div></section>
-    <section><h2>Recent overs</h2><OverGroups balls={current} /></section>
+      <div><h3>Last wicket</h3><p>{wicketText}</p></div></section>}
+    <section><h2>Recent balls</h2><OverGroups balls={compact ? current.slice(-12) : current} limit={compact ? 2 : 4} /></section>
     <section><h2>Latest commentary</h2><div className="latest-row">{latest ? <CommentaryRow ball={latest} /> : <Empty>Waiting for the first delivery.</Empty>}</div></section>
   </div>;
 }

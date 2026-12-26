@@ -1,33 +1,25 @@
-import { StrictMode, useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AuthDialog, FanPanel } from './FanPanels';
-import { CommentaryPanel, Empty, LivePanel, MatchHeader, MatchInfo, OverGroups, OversPanel, ScorecardPanel } from './MatchPanels';
+import { CommentaryPanel, Empty, LivePanel, MatchHeader, MatchInfo, OversPanel, ScorecardPanel } from './MatchPanels';
 import { mergeDeliveries } from './scorecard';
 import { useMatch, useScorecard } from './useMatch';
 import { useFans } from './useFans';
 import { registerOfflineShell } from './pwa';
 import './style.css';
 
-const tabs = ['Live', 'Scorecard', 'Commentary', 'Overs', 'Predict', 'Leaderboard', 'Chat', 'Ask', 'Match info'] as const;
-type Tab = typeof tabs[number];
-function Tabs({ active, select }: { active: Tab; select: (tab: Tab) => void }) {
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    const index = tabs.indexOf(active);
-    const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length
-      : e.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
-      : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
-    if (next < 0) return;
-    e.preventDefault(); select(tabs[next]);
-    document.getElementById(`match-tab-${next}`)?.focus({ preventScroll: true });
-  };
-  return <nav className="match-tabs" role="tablist" aria-label="Match centre sections" onKeyDown={onKeyDown}>
-    {tabs.map((tab, i) => <button key={tab} id={`match-tab-${i}`} role="tab" aria-selected={active === tab}
-      aria-controls="match-panel" tabIndex={active === tab ? 0 : -1} onClick={() => select(tab)}>{tab}</button>)}
-  </nav>;
-}
+const destinations = ['Home', 'Scorecard', 'Play', 'Chat', 'Ask'] as const;
+const scoreViews = ['Scorecard', 'Commentary', 'Overs', 'Match info'] as const;
+const playViews = ['Predict', 'Leaderboard'] as const;
+type Destination = typeof destinations[number];
+type ScoreView = typeof scoreViews[number];
+type PlayView = typeof playViews[number];
+
 function App() {
   const fans = useFans();
-  const [tab, setTab] = useState<Tab>('Live');
+  const [destination, setDestination] = useState<Destination>('Home');
+  const [scoreView, setScoreView] = useState<ScoreView>('Scorecard');
+  const [playView, setPlayView] = useState<PlayView>('Predict');
   const [summary, setSummary] = useState('');
   const onLeaderboard = useCallback(() => { void fans.loadRanks(); }, [fans.loadRanks]);
   const { view, status, error, refresh, stale, lastUpdated } = useMatch(fans.onChat, setSummary, onLeaderboard);
@@ -35,49 +27,61 @@ function App() {
   const scorecard = useScorecard(card?.game, card?.lastSeq);
   const balls = useMemo(() => mergeDeliveries(scorecard.data?.balls ?? [], feed, card?.game),
     [scorecard.data, feed, card?.game]);
-  const currentBalls = useMemo(() => balls.filter(b => b.innings === card?.predictionWindow.innings), [balls, card?.predictionWindow.innings]);
   useEffect(() => {
-    if (tab === 'Chat') void fans.loadChat();
-    if (tab === 'Leaderboard') void fans.loadRanks();
-  }, [tab, fans.loadChat, fans.loadRanks]);
+    if (destination === 'Chat') void fans.loadChat();
+    if (destination === 'Play' && playView === 'Leaderboard') void fans.loadRanks();
+  }, [destination, playView, fans.loadChat, fans.loadRanks]);
   const account = () => {
     if (fans.token) fans.logout();
     else { fans.setError(''); fans.setAuthOpen(true); }
   };
-  const needsData = tab === 'Scorecard' || tab === 'Overs';
+  const navigate = (view: Destination) => { setDestination(view); window.scrollTo(0, 0); };
+  const openPlay = (view: PlayView) => { setPlayView(view); navigate('Play'); };
+  const needsData = destination === 'Scorecard' && (scoreView === 'Scorecard' || scoreView === 'Overs');
+  const title = destination === 'Home' ? 'Live match' : destination === 'Ask' ? 'Ask the match'
+    : destination === 'Play' ? playView : destination === 'Scorecard' ? scoreView : destination;
   return <div className="centre">
     <MatchHeader card={card} status={status} account={fans.token ? `${fans.userName} · Log out` : 'Log in'} onAccount={account} />
     <div className="centre-body">
-      <Tabs active={tab} select={setTab} />
-      <div className="match-status-slot" role="status">
+      {(status === 'Offline' || stale || status === 'Reconnecting') && <div className="match-status-slot" role="status">
         {(status === 'Offline' || stale) && card ? `Offline, last updated ${lastUpdated ? new Date(lastUpdated).toLocaleString() : 'time unavailable'}`
-          : status === 'Offline' ? 'Offline. No saved scorecard is available.'
-          : status === 'Reconnecting' ? 'Reconnecting. Scores may be delayed.' : null}
-      </div>
+          : status === 'Offline' ? 'Offline. No saved scorecard is available.' : 'Reconnecting. Scores may be delayed.'}
+      </div>}
       {(error || fans.error) && !fans.authOpen && <div className="notice" role="alert">{error || fans.error}
         {error ? <button onClick={() => void refresh()}>Retry</button> : <button onClick={() => fans.setError('')}>Dismiss</button>}</div>}
       {fans.notice && <div className="notice" role="status">{fans.notice}<button onClick={() => fans.setNotice('')}>Dismiss</button></div>}
-      <div className="content-grid">
-        <main id="match-panel" role="tabpanel" aria-labelledby={`match-tab-${tabs.indexOf(tab)}`} tabIndex={0}>
-          <div className="panel-title"><h1>{tab === 'Ask' ? 'Ask the match' : tab}</h1>
-            {card && <span>Game {card.game} · Innings {card.predictionWindow.innings}</span>}</div>
+      <div className={'content-grid ' + (destination === 'Home' ? 'home-grid' : '')}>
+        <main id="match-panel">
+          <div className="panel-title"><h1>{title}</h1></div>
+          {destination === 'Scorecard' && <nav className="sub-nav" aria-label="Scorecard sections">
+            {scoreViews.map(item => <button key={item} aria-current={scoreView === item ? 'page' : undefined} onClick={() => setScoreView(item)}>{item}</button>)}
+          </nav>}
+          {destination === 'Play' && <nav className="sub-nav" aria-label="Play sections">
+            {playViews.map(item => <button key={item} aria-current={playView === item ? 'page' : undefined} onClick={() => setPlayView(item)}>{item}</button>)}
+          </nav>}
           {needsData && scorecard.error && <div className="notice" role="alert">{scorecard.error}<button onClick={scorecard.retry}>Retry</button></div>}
-          {tab === 'Live' && <LivePanel card={card} data={scorecard.data} balls={balls} />}
-          {tab === 'Scorecard' && (!scorecard.data
+          {destination === 'Home' && <LivePanel compact card={card} data={scorecard.data} balls={balls} />}
+          {destination === 'Scorecard' && scoreView === 'Scorecard' && (!scorecard.data
             ? <Empty>{scorecard.error ? 'Scorecard details are unavailable.' : 'Loading scorecard…'}</Empty>
-            : <div className="detail-scroll"><ScorecardPanel data={scorecard.data} /></div>)}
-          {tab === 'Commentary' && <>{summary && <aside className="summary"><h3>Innings summary</h3><p>{summary}</p></aside>}
+            : <ScorecardPanel data={scorecard.data} />)}
+          {destination === 'Scorecard' && scoreView === 'Commentary' && <>{summary && <aside className="summary"><h3>Innings summary</h3><p>{summary}</p></aside>}
             {!card ? <Empty>Loading commentary…</Empty> : <CommentaryPanel balls={balls} />}</>}
-          {tab === 'Overs' && (!scorecard.data && !scorecard.error ? <Empty>Loading overs…</Empty>
-            : <div className="detail-scroll"><OversPanel data={scorecard.data} /></div>)}
-          {tab === 'Match info' && <MatchInfo card={card} balls={balls} />}
-          {['Predict', 'Leaderboard', 'Chat', 'Ask'].includes(tab) && <FanPanel tab={tab} fans={fans} card={card} />}
+          {destination === 'Scorecard' && scoreView === 'Overs' && (!scorecard.data && !scorecard.error
+            ? <Empty>Loading overs…</Empty> : <OversPanel data={scorecard.data} />)}
+          {destination === 'Scorecard' && scoreView === 'Match info' && <MatchInfo card={card} balls={balls} />}
+          {destination === 'Play' && <FanPanel tab={playView} fans={fans} card={card} />}
+          {(destination === 'Chat' || destination === 'Ask') && <FanPanel tab={destination} fans={fans} card={card} />}
         </main>
-        <aside className="side-column" aria-label="Match at a glance">
-          <section><h2>Recent overs</h2><OverGroups balls={currentBalls} limit={3} /></section>
-        </aside>
+        {destination === 'Home' && <aside className="play-shortcuts" aria-label="Play shortcuts">
+          <button onClick={() => openPlay('Predict')}><strong>Predict</strong><span>Pick the next over’s runs</span></button>
+          <button onClick={() => openPlay('Leaderboard')}><strong>Leaderboard</strong><span>See fan rankings</span></button>
+        </aside>}
       </div>
     </div>
+    <nav className="primary-nav" aria-label="Match centre navigation">
+      {destinations.map(item => <button key={item} aria-current={destination === item ? 'page' : undefined}
+        onClick={() => navigate(item)}>{item}</button>)}
+    </nav>
     {fans.authOpen && <AuthDialog fans={fans} />}
   </div>;
 }

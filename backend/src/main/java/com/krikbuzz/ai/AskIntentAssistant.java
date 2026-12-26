@@ -22,6 +22,26 @@ public class AskIntentAssistant {
         this.json=json;
     }
 
+    public AskService.Choice resolveHindi(String question) {
+        if(HindiQuestions.prediction(question)||!HindiQuestions.matchRelated(question)||!llm.available())return null;
+        Set<String> allowed=Set.of("BATTING_TEAM","BOWLING_TEAM","TEAMS_IN_PLAY","SCORE",
+                "CURRENT_BATTERS","CURRENT_BOWLER","TOP_SCORER","TOP_WICKET_TAKER","WICKETS_COUNT");
+        try {
+            String raw=llm.complete("Classify a Hindi or Hinglish cricket question. Return JSON {\"intent\":\"NAME\"}. "
+                    +"Choose only one of: "+String.join(", ",allowed)+", UNSUPPORTED. "
+                    +"Refuse predictions and questions not answered by current stored match facts. Do not answer the question.",
+                    question,Duration.ofSeconds(5)).orElse("");
+            String cleaned=raw.trim().replaceFirst("(?i)^```(?:json)?\\s*","")
+                    .replaceFirst("\\s*```$","").trim();
+            if(cleaned.isEmpty())return null;
+            Object intent=json.readValue(cleaned,Map.class).get("intent");
+            return intent instanceof String name && allowed.contains(name)?new AskService.Choice(name,Map.of()):null;
+        } catch(Exception e) {
+            LOG.warn("Hindi Ask classifier failed ({})",e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     public AskService.Choice resolve(String question) {
         String q=question.toLowerCase(Locale.ROOT).replace('’','\'')
                 .replaceAll("\\s+"," ").trim().replace("wicket keeper","wicketkeeper")
