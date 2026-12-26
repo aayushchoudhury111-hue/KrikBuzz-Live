@@ -123,6 +123,7 @@ public class SimulatorService {
         // The sequence is assigned while holding the state lock. Persist avoids a merge lookup.
         ballWriter.insert(ball);
         Map<String, Object> payload = hub.wire(ball);
+        if (wicket != null && state.wickets < 10) state.striker = PlayerRotation.nextBatter(state.wickets);
         if (DeliveryRules.rotates(total, legal, state.legalBalls % 6)) {
             String previous = state.striker;
             state.striker = state.nonStriker;
@@ -130,6 +131,7 @@ public class SimulatorService {
         }
         boolean ended = DeliveryRules.inningsEnded(state.wickets, state.legalBalls, state.runs, state.target);
         boolean overComplete = legal && state.legalBalls % 6 == 0;
+        if (overComplete && !ended) state.bowler = PlayerRotation.nextBowler(state.bowler, state.legalBalls / 6 + 1);
         if (ended) {
             if (state.innings == 1) {
                 state.target = state.runs + 1;
@@ -144,6 +146,7 @@ public class SimulatorService {
             state.wickets = 0;
             state.striker = "A. Rao";
             state.nonStriker = "V. Iyer";
+            state.bowler = PlayerRotation.firstBowler();
         }
         int windowGame = state.game;
         int windowInnings = state.innings;
@@ -181,7 +184,7 @@ public class SimulatorService {
             state.target = null;
             state.striker = "A. Rao";
             state.nonStriker = "V. Iyer";
-            state.bowler = "M. Khan";
+            state.bowler = PlayerRotation.firstBowler();
             state.running = true;
         } else if (action == null || "step".equals(action)) {
             int n = count == null ? 1 : count;

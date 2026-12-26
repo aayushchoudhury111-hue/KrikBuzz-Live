@@ -7,6 +7,15 @@ import org.junit.jupiter.api.Test;
 
 class InningsFiguresTest {
     @Test
+    void retainsDismissedBattersAfterReplacementEnters() {
+        BallEntity dismissal = ball("Asha", "Bela", "Chandra", 0, 0, null, true, "caught");
+        BallEntity next = ball("Nina", "Bela", "Chandra", 4, 0, null, true, null);
+        assertEquals(List.of(new InningsFigures.Batter("Asha", 0, 1, 0, 0),
+                new InningsFigures.Batter("Bela", 0, 0, 0, 0),
+                new InningsFigures.Batter("Nina", 4, 1, 1, 0)), InningsFigures.batting(List.of(dismissal, next)));
+    }
+
+    @Test
     void computesCurrentInningsBattingAndBowlingFigures() {
         BallEntity four = ball("Asha", "Bela", "Chandra", 4, 0, null, true, null);
         BallEntity wide = ball("Asha", "Bela", "Chandra", 0, 1, "wide", false, null);
