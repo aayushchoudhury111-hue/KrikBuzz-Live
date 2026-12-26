@@ -65,7 +65,7 @@ export function FanPanel({ tab, fans: f, card }: { tab: string; fans: Fans; card
     <form className="input-row" onSubmit={e => void f.submitChat(e)}><label className="sr-only" htmlFor="chat-text">Message</label>
       <input id="chat-text" value={f.message} maxLength={280} onChange={e => f.setMessage(e.target.value)} placeholder="Write a message" />
       <button className="primary" disabled={f.busy || !f.message.trim()}>{f.token ? 'Send' : 'Log in'}</button></form></section>;
-  return <section><p className="detail-line">Answers use recorded match data.</p>
+  return <section><p className="detail-line">Ask about this match’s score, players, overs or wickets. Answers use recorded match data.</p>
     <div className="choice-row">{['Who are the current batters?', 'Who is the current bowler?', 'What is the score?', 'What is the current run rate?'].map(q =>
       <button key={q} onClick={() => { f.setQuestion(q); f.setAnswer(null); }}>{q}</button>)}</div>
     <form className="ask-form" onSubmit={e => void f.submitAsk(e)}><label htmlFor="question">Your question</label>
