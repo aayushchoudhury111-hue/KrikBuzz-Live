@@ -49,6 +49,7 @@ await sleep(durationMs);
 await latest();
 await sleep(1000);
 const endSeq = await latest();
+await sleep(3000);
 for (let id = 0; id < clientCount; id++) {
   if (high[id] < endSeq) gaps += endSeq - high[id];
   sockets[id]?.close();
