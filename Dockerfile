@@ -2,8 +2,12 @@ FROM node:22-alpine AS frontend-build
 WORKDIR /src/frontend
 COPY frontend/package*.json ./
 RUN npm install
-COPY frontend/ ./
+COPY frontend/src ./src
+COPY frontend/pwa ./pwa
+COPY frontend/public ./public
+COPY frontend/index.html frontend/vite.config.ts frontend/tsconfig*.json ./
 RUN npm run build
+RUN test -s dist/sw.js && test -s dist/manifest.webmanifest && test -s dist/icon-192.png && test -s dist/icon-512.png
 
 FROM maven:3.9-eclipse-temurin-21 AS backend-build
 WORKDIR /src

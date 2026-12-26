@@ -5,6 +5,7 @@ import { CommentaryPanel, Empty, LivePanel, MatchHeader, MatchInfo, OverGroups, 
 import { mergeDeliveries } from './scorecard';
 import { useMatch, useScorecard } from './useMatch';
 import { useFans } from './useFans';
+import { registerOfflineShell } from './pwa';
 import './style.css';
 
 const tabs = ['Live', 'Scorecard', 'Commentary', 'Overs', 'Predict', 'Leaderboard', 'Chat', 'Ask', 'Match info'] as const;
@@ -29,7 +30,7 @@ function App() {
   const [tab, setTab] = useState<Tab>('Live');
   const [summary, setSummary] = useState('');
   const onLeaderboard = useCallback(() => { void fans.loadRanks(); }, [fans.loadRanks]);
-  const { view, status, error, refresh } = useMatch(fans.onChat, setSummary, onLeaderboard);
+  const { view, status, error, refresh, stale, lastUpdated } = useMatch(fans.onChat, setSummary, onLeaderboard);
   const { card, feed } = view;
   const scorecard = useScorecard(card?.game, card?.lastSeq);
   const balls = useMemo(() => mergeDeliveries(scorecard.data?.balls ?? [], feed, card?.game),
@@ -49,7 +50,8 @@ function App() {
     <div className="centre-body">
       <Tabs active={tab} select={setTab} />
       <div className="match-status-slot" role="status">
-        {status === 'Offline' ? 'Offline. Showing the last available score.'
+        {(status === 'Offline' || stale) && card ? `Offline, last updated ${lastUpdated ? new Date(lastUpdated).toLocaleString() : 'time unavailable'}`
+          : status === 'Offline' ? 'Offline. No saved scorecard is available.'
           : status === 'Reconnecting' ? 'Reconnecting. Scores may be delayed.' : null}
       </div>
       {(error || fans.error) && !fans.authOpen && <div className="notice" role="alert">{error || fans.error}
@@ -79,4 +81,5 @@ function App() {
     {fans.authOpen && <AuthDialog fans={fans} />}
   </div>;
 }
+registerOfflineShell();
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

@@ -16,6 +16,8 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
   });
   const [status, setStatus] = useState(navigator.onLine ? 'Connecting' : 'Offline');
   const [error, setError] = useState('');
+  const [stale, setStale] = useState(!navigator.onLine);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(() => readPublicCache<string>('krikbuzz-public-updated-v1'));
   const last = useRef(view.card?.lastSeq ?? 0);
   const hasCard = useRef(!!view.card);
   const socket = useRef<WebSocket | null>(null);
@@ -24,12 +26,22 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
       const r = await fetch('/api/matches/demo');
       if (!r.ok) throw Error('Scoreboard unavailable');
       const snapshot = await r.json() as Card;
-      if (snapshot.lastSeq >= last.current) writePublicCache('krikbuzz-public-card-v1', snapshot);
+      const offlineCopy = r.headers.get('X-Krikbuzz-Offline') === 'true';
+      const updated = offlineCopy ? r.headers.get('X-Krikbuzz-Cached-At') : new Date().toISOString();
+      setStale(offlineCopy);
+      if (snapshot.lastSeq >= last.current) {
+        writePublicCache('krikbuzz-public-card-v1', snapshot);
+        if (updated && Number.isFinite(Date.parse(updated))) {
+          writePublicCache('krikbuzz-public-updated-v1', updated);
+          setLastUpdated(updated);
+        }
+      }
       setView(v => receiveSnapshot(v, snapshot));
       hasCard.current = true;
       last.current = Math.max(last.current, snapshot.lastSeq);
       setError('');
     } catch {
+      setStale(true);
       if (!hasCard.current) setError('Could not load the scoreboard. Please try again.');
     }
   }, []);
@@ -70,8 +82,8 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
       };
       ws.onerror = () => ws.close();
     };
-    const wake = () => { if (!dead) connect(); };
-    const offline = () => { setStatus('Offline'); window.clearTimeout(timer); socket.current?.close(); };
+    const wake = () => { if (!dead) { void refresh(); connect(); } };
+    const offline = () => { setStatus('Offline'); setStale(true); window.clearTimeout(timer); socket.current?.close(); };
     const stale = window.setInterval(() => {
       if (Date.now() - lastMessage > 45000 && socket.current?.readyState === WebSocket.OPEN) socket.current.close();
     }, 2000);
@@ -87,7 +99,7 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
     };
   }, [refresh, onChat, onSummary, onLeaderboard]);
   useEffect(() => { if (view.card) last.current = Math.max(last.current, view.card.lastSeq); }, [view.card]);
-  return { view, status, error, refresh };
+  return { view, status, error, refresh, stale, lastUpdated };
 }
 
 export function useScorecard(game: number | undefined, seq: number | undefined) {
@@ -124,5 +136,10 @@ export function useScorecard(game: number | undefined, seq: number | undefined) 
     const timer = window.setTimeout(() => void load(), 150);
     return () => window.clearTimeout(timer);
   }, [game, seq, retry]);
+  useEffect(() => {
+    const online = () => setRetry(n => n + 1);
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, []);
   return { data: data?.game === game ? data : null, error, retry: () => setRetry(n => n + 1) };
 }
