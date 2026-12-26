@@ -99,6 +99,7 @@ function CommentaryRow({ ball: b }: { ball: Ball }) {
   const kind = b.wicket ? 'wicket' : b.runsBat === 6 ? 'six' : b.runsBat === 4 ? 'four' : '';
   return <article className={'commentary-row ' + kind}><b className="ball-index">{ballLabel(b)}</b>
     <div><strong>{b.wicket ? 'Wicket' : b.runsBat === 6 ? 'Six' : b.runsBat === 4 ? 'Four' : `${ballResult(b)} runs`}</strong>
+      <span className="commentary-source">{b.commentarySource === 'ai' ? 'AI commentary' : 'Template'}</span>
       <p>{b.commentary || `${b.bowler} to ${b.striker}`}</p></div></article>;
 }
 export function CommentaryPanel({ balls }: { balls: Ball[] }) {

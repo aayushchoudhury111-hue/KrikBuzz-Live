@@ -246,6 +246,10 @@ public class LiveHub extends TextWebSocketHandler implements MessageListener {
         return clients.values().stream().flatMap(Collection::stream)
                 .anyMatch(client -> !client.stopped.get() && client.session.isOpen());
     }
+    public boolean hasClients(String match) {
+        return clients.getOrDefault(match, Set.of()).stream()
+                .anyMatch(client -> !client.stopped.get() && client.session.isOpen());
+    }
 
     @Scheduled(fixedRate = 20000)
     public void heartbeat() {
@@ -280,6 +284,7 @@ public class LiveHub extends TextWebSocketHandler implements MessageListener {
         score.put("target", b.target);
         ball.put("score", score);
         ball.put("commentary", b.commentary);
+        ball.put("commentarySource", b.commentarySource);
         ball.put("createdAt", b.createdAt.toString());
         return ball;
     }

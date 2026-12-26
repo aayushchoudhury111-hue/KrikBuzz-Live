@@ -53,7 +53,7 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
             setView(v => receiveBall(v, ball));
             // Refresh the post-delivery striker and bowler from the authoritative snapshot.
             void refresh();
-          } else if (message.type === 'commentary') setView(v => receiveCommentary(v, message.ballSeq, message.text));
+          } else if (message.type === 'commentary') setView(v => receiveCommentary(v, message.ballSeq, message.text, message.source ?? 'ai'));
           else if (message.type === 'prediction_window' && message.over === 1) void refresh();
           else if (message.type === 'innings_summary') onSummary(message.text);
           else if (message.type === 'chat' && message.message) onChat(message.message as Chat);

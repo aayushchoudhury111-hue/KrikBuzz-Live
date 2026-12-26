@@ -1,7 +1,7 @@
 export type Ball = {
   type: string; seq: number; game: number; innings: number; over: number; ballInOver: number;
   striker: string; nonStriker: string; bowler: string; runsBat: number; extras: number;
-  extraType: string | null; legal: boolean; wicket: string | null; commentary: string;
+  extraType: string | null; legal: boolean; wicket: string | null; commentary: string; commentarySource?: string;
   score: { runs: number; wickets: number; legalBalls: number; overs: string; runRate: number; target: number | null };
 };
 export type BatterFigure = { name: string; runs: number; balls: number; fours: number; sixes: number };
@@ -69,8 +69,8 @@ function drainPending(view: MatchView): MatchView {
   return { card, feed: mergeBalls(view.feed, accepted), pending: pending.slice(accepted.length) };
 }
 
-export function receiveCommentary(view: MatchView, seq: number, text: string): MatchView {
-  const update = (ball: Ball) => ball.seq === seq ? { ...ball, commentary: text } : ball;
+export function receiveCommentary(view: MatchView, seq: number, text: string, source = 'ai'): MatchView {
+  const update = (ball: Ball) => ball.seq === seq ? { ...ball, commentary: text, commentarySource: source } : ball;
   return { ...view, feed: view.feed.map(update), pending: view.pending.map(update) };
 }
 

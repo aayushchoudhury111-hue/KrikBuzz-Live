@@ -1,15 +1,10 @@
 package com.krikbuzz.ai;
 
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
-import java.time.Duration;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.net.http.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,84 +14,100 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class ProviderChain implements LlmClient {
     private static final Logger LOG = LoggerFactory.getLogger(ProviderChain.class);
-
-    private record Provider(String base, String key, String model, String name) {
+    private record Provider(String base, String key, String model, String name, int dailyLimit, int reserve) {
         boolean configured() { return key != null && !key.isBlank(); }
     }
-
     private final List<Provider> providers;
     private final ObjectMapper json;
+    private final LlmBudget budget;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    private final Map<String, Long> cooldownUntil = new ConcurrentHashMap<>();
 
-    public ProviderChain(ObjectMapper json,
+    public ProviderChain(ObjectMapper json, LlmBudget budget,
             @Value("${app.llm.provider-1.base-url}") String b1, @Value("${app.llm.provider-1.key:}") String k1,
             @Value("${app.llm.provider-1.model}") String m1, @Value("${app.llm.provider-2.base-url}") String b2,
-            @Value("${app.llm.provider-2.key:}") String k2, @Value("${app.llm.provider-2.model}") String m2) {
-        this.json = json;
-        this.providers = List.of(new Provider(b1, k1, m1, "provider-1"), new Provider(b2, k2, m2, "provider-2"));
+            @Value("${app.llm.provider-2.key:}") String k2, @Value("${app.llm.provider-2.model}") String m2,
+            @Value("${app.llm.provider-1.daily-limit:100}") int limit1, @Value("${app.llm.provider-1.reserve:20}") int reserve1,
+            @Value("${app.llm.provider-2.daily-limit:100}") int limit2, @Value("${app.llm.provider-2.reserve:20}") int reserve2) {
+        this.json = json; this.budget = budget;
+        this.providers = List.of(new Provider(b1, k1, m1, "Gemini", limit1, reserve1),
+                new Provider(b2, k2, m2, "Groq", limit2, reserve2));
     }
+    private boolean eligible(Provider p) { return p.configured() && !budget.coolingDown(p.name); }
+    @Override public boolean available() { return providers.stream().anyMatch(this::eligible); }
 
-    @Override
-    public boolean available() { return providers.stream().anyMatch(Provider::configured); }
-
-    @Override
-    public Optional<String> complete(String system, String user, Duration timeout) {
+    @Override public Optional<String> complete(String system, String user, Duration timeout) {
+        return complete(Purpose.FOREGROUND, system, user, timeout);
+    }
+    @Override public Optional<String> complete(Purpose purpose, String system, String user, Duration timeout) {
+        if (purpose == Purpose.COMMENTARY) return request(purpose, system, user, timeout);
+        try (var scope = budget.beginForeground()) {
+            return request(purpose, system, user, timeout);
+        }
+    }
+    private Optional<String> request(Purpose purpose, String system, String user, Duration timeout) {
         long deadline = System.nanoTime() + timeout.toNanos();
         for (int i = 0; i < providers.size(); i++) {
-            Provider provider = providers.get(i);
+            Provider p = providers.get(i);
             long left = deadline - System.nanoTime();
-            if (left <= 0) break;
-            if (!eligible(provider)) continue;
+            if (left <= 0 || (purpose == Purpose.COMMENTARY && budget.foregroundActive())) break;
+            if (!eligible(p)) continue;
             int remaining = 0;
             for (int j = i; j < providers.size(); j++) if (eligible(providers.get(j))) remaining++;
             try {
-                String body = json.writeValueAsString(Map.of("model", provider.model, "temperature", 0.1,
-                        "max_tokens", 600, "messages", List.of(Map.of("role", "system", "content", system),
+                String body = json.writeValueAsString(Map.of("model", p.model, "temperature", 0.1,
+                        "max_tokens", purpose == Purpose.COMMENTARY ? 1800 : 600,
+                        "messages", List.of(Map.of("role", "system", "content", system),
                                 Map.of("role", "user", "content", user))));
-                String endpoint = provider.base.endsWith("/") ? provider.base + "chat/completions" : provider.base + "/chat/completions";
+                String endpoint = p.base.endsWith("/") ? p.base + "chat/completions" : p.base + "/chat/completions";
                 var request = HttpRequest.newBuilder(URI.create(endpoint))
                         .timeout(Duration.ofNanos(Math.max(1, left / Math.max(1, remaining))))
-                        .header("Authorization", "Bearer " + provider.key).header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + p.key).header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+                if (purpose == Purpose.COMMENTARY && budget.foregroundActive()) return Optional.empty();
+                if (!budget.trySpend(p.name, purpose == Purpose.COMMENTARY, p.dailyLimit, p.reserve)) {
+                    LOG.debug("LLM {} daily budget unavailable ({})", p.name, purpose);
+                    continue;
+                }
                 var response = http.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 429) {
-                    cooldownUntil.put(provider.name, System.currentTimeMillis() + 30_000);
-                    LOG.warn("LLM {} returned HTTP 429", provider.name);
-                    continue;
-                }
-                if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                    LOG.warn("LLM {} returned HTTP {}", provider.name, response.statusCode());
-                    continue;
-                }
-                try {
+                    Duration wait = retryAfter(response.headers().firstValue("Retry-After").orElse(null), Instant.now());
+                    budget.coolDown(p.name, wait);
+                    LOG.warn("LLM {} returned 429, cooling down for {} seconds ({})", p.name, wait.toSeconds(), purpose);
+                } else if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    LOG.warn("LLM {} returned HTTP {} ({})", p.name, response.statusCode(), purpose);
+                } else {
                     Map<?, ?> decoded = json.readValue(response.body(), Map.class);
                     if (decoded.get("choices") instanceof List<?> choices && !choices.isEmpty()
                             && choices.getFirst() instanceof Map<?, ?> choice && choice.get("message") instanceof Map<?, ?> message
-                            && message.get("content") instanceof String content && !content.isBlank()) return Optional.of(content);
-                    LOG.warn("LLM {} returned an unparseable response (length={})", provider.name, response.body().length());
-                } catch (Exception e) {
-                    LOG.warn("LLM {} returned invalid JSON (length={}, error={})", provider.name,
-                            response.body().length(), e.getClass().getSimpleName());
+                            && message.get("content") instanceof String content && !content.isBlank()) {
+                        LOG.info("LLM {} answered ({})", p.name, purpose);
+                        return Optional.of(content);
+                    }
+                    LOG.warn("LLM {} returned an unparseable response ({})", p.name, purpose);
                 }
-            } catch (HttpTimeoutException e) {
-                cooldownUntil.put(provider.name, System.currentTimeMillis() + 15_000);
-                LOG.warn("LLM {} timed out", provider.name);
             } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                LOG.warn("LLM {} request interrupted", provider.name);
+                Thread.currentThread().interrupt(); LOG.warn("LLM {} interrupted ({})", p.name, purpose);
                 return Optional.empty();
             } catch (Exception e) {
-                cooldownUntil.put(provider.name, System.currentTimeMillis() + 15_000);
-                // Exception messages and response bodies can contain credentials.
-                LOG.warn("LLM {} request failed (error={})", provider.name, e.getClass().getSimpleName());
+                // Provider bodies and exception messages may contain credentials.
+                LOG.warn("LLM {} failed ({}, {})", p.name, purpose, e.getClass().getSimpleName());
+                budget.coolDown(p.name, Duration.ofSeconds(15));
             }
+            // The worker reserves one 30-second slot per HTTP attempt. Foreground calls can fail over immediately.
+            if (purpose == Purpose.COMMENTARY) return Optional.empty();
         }
         return Optional.empty();
     }
-
-    private boolean eligible(Provider provider) {
-        return provider.configured() && cooldownUntil.getOrDefault(provider.name, 0L) <= System.currentTimeMillis();
+    static Duration retryAfter(String header, Instant now) {
+        if (header != null) try {
+            long seconds = Long.parseLong(header.trim());
+            if (seconds >= 0 && seconds <= 31_536_000) return Duration.ofSeconds(Math.max(1, seconds));
+        } catch (NumberFormatException ignored) { }
+        if (header != null) try {
+            Instant until = ZonedDateTime.parse(header.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+            Duration d = Duration.between(now, until);
+            if (!d.isNegative() && !d.isZero() && d.compareTo(Duration.ofDays(365)) <= 0) return d;
+        } catch (DateTimeException ignored) { }
+        return Duration.ofMinutes(10);
     }
 }
-

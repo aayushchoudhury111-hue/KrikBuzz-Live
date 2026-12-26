@@ -44,7 +44,7 @@ The socket is public to read. Without `since`, it starts live at the newest sequ
 | Type | Fields | Sequence field |
 | --- | --- | --- |
 | `ball` | Exact Ball JSON above | `seq` (monotonic per match) |
-| `commentary` | `{type:"commentary",ballSeq,text}` | No `seq` |
+| `commentary` | `{type:"commentary",ballSeq,text,source:"ai"}` | No `seq` |
 | `chat` | `{type:"chat",message}` | No `seq` |
 | `prediction_window` | `{type,game,innings,over,open}` | No `seq` |
 | `leaderboard` | `{type,leaderboard}` | No `seq` |
@@ -52,6 +52,10 @@ The socket is public to read. Without `since`, it starts live at the newest sequ
 | `ping` | `{type:"ping"}` | No `seq` |
 
 The ball timestamp is included by `match/MatchController.java` and `realtime/LiveHub.java`. `prediction_window` is emitted after delivery commit from `sim/SimulatorService.java`.
+
+Ball JSON also includes `commentarySource`, either `template` or `ai`.
+Template text is available immediately. Validated AI replacements arrive
+as separate commentary events and are persisted for replay.
 
 ## GET /api/matches/{id}/scorecard
 

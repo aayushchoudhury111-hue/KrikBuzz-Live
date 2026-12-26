@@ -78,6 +78,7 @@ h3 { font-size: 14px; margin: 13px 0 7px; }
 .commentary-row { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .commentary-row p { color: var(--muted); margin-top: 3px; line-height: 1.45; }
 .ball-index { color: var(--muted); font-size: 12px; }
+.commentary-source { margin-left: 8px; color: var(--muted); font-size: 10px; }
 .commentary-row.wicket, .commentary-row.six, .commentary-row.four { border-left: 3px solid var(--accent); padding-left: 8px; }
 .commentary-row.wicket strong, .commentary-row.six strong, .commentary-row.four strong { color: var(--accent); }
 .over-summary, .detail-line, .summary, .answer { font-size: 13px; line-height: 1.5; }
