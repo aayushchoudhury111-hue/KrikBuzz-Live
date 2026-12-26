@@ -67,4 +67,19 @@ class AskServiceTest {
         assertFalse(service.ask("demo","h","Who is the captain of Australia?").grounded());
         assertFalse(service.ask("demo","i","Who will win?").grounded());
     }
+    @Test void answersCurrentBattingAndBowlingTeamsForBothInnings() {
+        MatchEntity match=new MatchEntity("demo","Live","Mumbai Meteors","Delhi Dynamos","LIVE");
+        when(matches.findById("demo")).thenReturn(Optional.of(match));
+        assertEquals("At the crease: A. Rao and V. Iyer.",
+                service.ask("demo","a","Who is batting right now?").answer());
+        assertEquals("Batting team: Mumbai Meteors.",
+                service.ask("demo","b","Which team is batting right now?").answer());
+        assertEquals("Bowling team: Delhi Dynamos.",
+                service.ask("demo","c","Which team is bowling?").answer());
+        state.innings=2;
+        assertEquals("Batting: Delhi Dynamos. Bowling: Mumbai Meteors.",
+                service.ask("demo","d","Which team is batting and which team is bowling?").answer());
+        assertEquals("At the crease: A. Rao and V. Iyer.",
+                service.ask("demo","e","Who is the current batsman?").answer());
+    }
 }

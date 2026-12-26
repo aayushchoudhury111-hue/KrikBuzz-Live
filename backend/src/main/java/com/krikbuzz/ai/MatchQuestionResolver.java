@@ -20,8 +20,16 @@ final class MatchQuestionResolver {
                 .replaceAll("\\s+", " ").replaceAll("[?!]+$", "").trim();
         q = q.replaceFirst("^(?:please |can you (?:tell me|show me) |tell me |show me )", "")
                 .replaceFirst(" (?:in|for|of) (?:this|the current|the) (?:match|innings)$", "")
+                .replaceFirst(" (?:right now|now|at the moment|currently|at present)$", "")
                 .replaceFirst(" please$", "").replace("wicket keeper", "wicketkeeper")
                 .replace("wicket-keeper", "wicketkeeper").trim();
+        if (q.matches("(?:which|what) teams? (?:is|are) (?:currently )?batting (?:and|&) (?:which |what )?teams? (?:is|are) (?:currently )?bowling")
+                || q.matches("(?:who|which team) (?:is|are) (?:currently )?batting (?:and|&) (?:who|which team) (?:is|are) (?:currently )?bowling")
+                || q.matches("(?:batting and bowling teams|teams batting and bowling)")) return choice("TEAMS_IN_PLAY");
+        if (q.matches("(?:which|what) team (?:is|are) (?:currently )?(?:batting|at the crease)")
+                || q.matches("(?:who|who's) (?:is )?(?:currently )?batting for (?:the )?team")) return choice("BATTING_TEAM");
+        if (q.matches("(?:which|what) team (?:is|are) (?:currently )?bowling")
+                || q.matches("(?:who|who's) (?:is )?(?:currently )?bowling for (?:the )?team")) return choice("BOWLING_TEAM");
         // Roles are match metadata, never inferred from who faced or bowled a ball.
         Matcher role = Pattern.compile(
                 "(?:who(?: is|'s) (?:the )?(?:(.+?) )?(captain|skipper|wicket[ -]?keeper|keeper|wicket[ -]?keeper batsman)"

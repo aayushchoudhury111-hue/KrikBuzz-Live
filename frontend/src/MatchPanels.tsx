@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { ballLabel, type Ball, type Card } from './matchView';
 import { ballResult, ballTone, overs, strikeRate, type GameScorecard, type Innings } from './scorecard';
 
@@ -15,8 +15,11 @@ export function MatchHeader({ card, status, account, onAccount }: { card: Card |
         <div className="header-actions"><span className={'connection-status ' + status.toLowerCase()} role="status">{status}</span>
           <button onClick={onAccount}>{account}</button></div></div>
       <div className="score-strip">
-        <div className="team-names">{card ? card.teams.map(team => <span className={'team-name ' +
-          (team === 'Mumbai Meteors' ? 'team-mumbai' : team === 'Delhi Dynamos' ? 'team-delhi' : '')} key={team}>{team}</span>) : <span>Loading match…</span>}</div>
+        <div className="team-names">{card ? card.teams.map((team, index) => <Fragment key={team}>
+          {index > 0 && <span className="team-versus" aria-label="versus">v/s</span>}
+          <span className={'team-name ' +
+            (team === 'Mumbai Meteors' ? 'team-mumbai' : team === 'Delhi Dynamos' ? 'team-delhi' : '')}>{team}</span>
+        </Fragment>) : <span>Loading match…</span>}</div>
         <div className="header-score"><strong>{score ? `${score.runs}/${score.wickets}` : '—/—'}</strong><span>{score ? score.overs : '—'} overs</span></div>
         <dl className="rate-list">
           <div><dt>CRR</dt><dd>{score ? score.runRate.toFixed(2) : '—'}</dd></div>

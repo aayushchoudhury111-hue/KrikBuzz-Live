@@ -32,12 +32,26 @@ public class AskService {
   if(!matches.existsById(match)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found");
   rateLimit(user);
   Choice choice=MatchQuestionResolver.resolve(question,List.of());
-  if(choice==null && intentAssistant!=null)choice=intentAssistant.resolve(question);
+  if(choice==null && intentAssistant!=null && !MatchQuestionResolver.mayAskForPlayerStats(question))
+   choice=intentAssistant.resolve(question);
   if(choice==null && !MatchQuestionResolver.mayAskForPlayerStats(question)) return unsupported();
   MatchState state=states.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
   switch(choice==null?"":choice.intent()) {
    case "CURRENT_BATTERS": return new Answer("At the crease: "+state.striker+" and "+state.nonStriker+".",true);
    case "CURRENT_BOWLER": return new Answer("Current bowler: "+state.bowler+".",true);
+   case "BATTING_TEAM", "BOWLING_TEAM", "TEAMS_IN_PLAY": {
+    MatchEntity info=matches.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
+    // The simulator starts team A in innings 1 and team B in innings 2.
+    if(state.innings!=1&&state.innings!=2)return new Answer("The current innings is unavailable.",false);
+    String batting=state.innings==1?info.teamA:info.teamB;
+    String bowling=state.innings==1?info.teamB:info.teamA;
+    if(batting==null||bowling==null)return new Answer("Team information is unavailable.",false);
+    return switch(choice.intent()) {
+     case "BATTING_TEAM" -> new Answer("Batting team: "+batting+".",true);
+     case "BOWLING_TEAM" -> new Answer("Bowling team: "+bowling+".",true);
+     default -> new Answer("Batting: "+batting+". Bowling: "+bowling+".",true);
+    };
+   }
    case "STRIKER": return new Answer("On strike: "+state.striker+".",true);
    case "NON_STRIKER": return new Answer("Non-striker: "+state.nonStriker+".",true);
    case "CAPTAIN", "WICKETKEEPER": {
@@ -67,6 +81,7 @@ public class AskService {
   List<BallEntity> data=balls.findByMatchIdAndGameOrderBySeqAsc(match,state.game).stream()
     .filter(b->b.innings==state.innings && b.seq<=state.lastSeq).toList();
   if(choice==null) choice=MatchQuestionResolver.resolve(question,data);
+  if(choice==null && intentAssistant!=null)choice=intentAssistant.resolve(question);
   if(choice==null) return unsupported();
   return answer(choice.intent(),choice.params(),state,data);
  }

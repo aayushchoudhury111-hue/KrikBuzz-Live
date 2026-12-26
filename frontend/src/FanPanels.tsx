@@ -65,8 +65,8 @@ export function FanPanel({ tab, fans: f, card }: { tab: string; fans: Fans; card
     <form className="input-row" onSubmit={e => void f.submitChat(e)}><label className="sr-only" htmlFor="chat-text">Message</label>
       <input id="chat-text" value={f.message} maxLength={280} onChange={e => f.setMessage(e.target.value)} placeholder="Write a message" />
       <button className="primary" disabled={f.busy || !f.message.trim()}>{f.token ? 'Send' : 'Log in'}</button></form></section>;
-  return <section><p className="detail-line">Ask about this match’s score, players, overs or wickets. Answers use recorded match data.</p>
-    <div className="choice-row">{['Who are the current batters?', 'Who is the current bowler?', 'What is the score?', 'What is the current run rate?'].map(q =>
+    return <section><p className="detail-line">Ask about this match’s score, players, teams or venue. Answers use recorded match data.</p>
+      <div className="choice-row">{['Who is batting right now?', 'Which team is bowling?', 'Which team is batting?', 'What is the score?', 'Who is the wicketkeeper?'].map(q =>
       <button key={q} onClick={() => { f.setQuestion(q); f.setAnswer(null); }}>{q}</button>)}</div>
     <form className="ask-form" onSubmit={e => void f.submitAsk(e)}><label htmlFor="question">Your question</label>
       <textarea id="question" value={f.question} onChange={e => f.setQuestion(e.target.value)} maxLength={300} rows={3} />

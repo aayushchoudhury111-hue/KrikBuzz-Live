@@ -43,6 +43,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .connection-status.live::before { content: ""; display: inline-block; width: 7px; height: 7px; background: #b9dfc6; margin-right: 5px; }
 .score-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) 25px; align-items: center; column-gap: 10px; }
 .team-names { display: flex; flex-direction: column; gap: 4px; flex: 1 1 130px; }
+.team-versus { align-self: flex-start; margin-left: 9px; color: #d2e4d9; font-size: 10px; font-weight: 700; line-height: 1; }
 .team-name { align-self: flex-start; background: #285441; color: #fff; padding: 3px 7px; border-left: 4px solid #86aa94; font-weight: 720; font-size: 13px; line-height: 1.25; white-space: nowrap; }
 .team-mumbai { background: var(--mumbai); border-left-color: #8cbcf0; }
 .team-delhi { background: var(--delhi); border-left-color: #f2b78d; }
@@ -143,7 +144,8 @@ input, textarea { min-width: 0; border: 1px solid var(--line); border-radius: 3p
   .header-inner, .centre-body { width: min(100% - 48px, 1200px); }
   .match-header { height: 112px; }
   .score-strip { display: flex; }
-  .team-names { flex: 1; flex-direction: row; gap: 8px; }
+  .team-names { flex: 1; flex-direction: row; align-items: center; gap: 8px; }
+  .team-versus { align-self: center; margin-left: 0; }
   .header-score { flex-direction: row; align-items: baseline; }
   .header-score strong { font-size: 42px; }
   .rate-list { gap: 20px; }
