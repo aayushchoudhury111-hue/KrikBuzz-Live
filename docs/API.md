@@ -53,3 +53,17 @@ The socket is public to read. Without `since`, it starts live at the newest sequ
 
 The ball timestamp is included by `match/MatchController.java` and `realtime/LiveHub.java`. `prediction_window` is emitted after delivery commit from `sim/SimulatorService.java`.
 
+## GET /api/matches/{id}/scorecard
+
+Returns the current game as `{game,lastSeq,innings,balls}`. Unknown matches return 404.
+The `balls` array uses the ball JSON above, ordered by sequence. Each innings contains
+`number,runs,wickets,legalBalls,extras,batting,bowling,fall,partnerships,overs`.
+Batting rows contain `name,runs,balls,fours,sixes,dismissal,bowler`. Bowling rows
+contain `name,overs,maidens,runs,wickets,economy`. Fall rows contain
+`wicket,runs,player,kind,bowler,ball`. Partnership rows contain
+`first,second,runs,balls,endedWithWicket`. Over rows contain
+`number,runs,wickets,legalBalls,endScore,endWickets,complete`.
+Figures are calculated from stored deliveries. Extras are grouped by recorded type.
+Unrecorded dismissal details remain null. The data does not establish a playing XI
+or yet-to-bat list.
+

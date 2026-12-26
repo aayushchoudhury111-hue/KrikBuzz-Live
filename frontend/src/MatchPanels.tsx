@@ -1,0 +1,142 @@
+import { useState, type ReactNode } from 'react';
+import { ballLabel, type Ball, type Card } from './matchView';
+import { ballResult, overs, strikeRate, type GameScorecard, type Innings } from './scorecard';
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="empty-state" role="status">{children}</p>;
+}
+export function MatchHeader({ card, status, account, onAccount }: { card: Card | null; status: string; account: string; onAccount: () => void }) {
+  const score = card?.score;
+  const left = score?.target != null ? Math.max(0, score.target - score.runs) : null;
+  const ballsLeft = score?.target != null ? Math.max(0, 120 - score.legalBalls) : null;
+  return <header className="match-header">
+    <div className="header-inner">
+      <div className="header-top"><span className="wordmark">Krikbuzz <b>Match centre</b></span>
+        <div className="header-actions"><span className={'connection-status ' + status.toLowerCase()} role="status">{status}</span>
+          <button onClick={onAccount}>{account}</button></div></div>
+      <div className="score-strip">
+        <div className="team-names">{card ? card.teams.map((team, i) => <span className={'team-name team-' + i} key={team}>{team}</span>) : <span>Loading match…</span>}</div>
+        <div className="header-score"><strong>{score ? `${score.runs}/${score.wickets}` : '—/—'}</strong><span>{score ? score.overs : '—'} overs</span></div>
+        <dl className="rate-list">
+          <div><dt>CRR</dt><dd>{score ? score.runRate.toFixed(2) : '—'}</dd></div>
+          <div><dt>Target</dt><dd>{score?.target ?? '—'}</dd></div>
+          <div><dt>RRR</dt><dd>{left !== null && ballsLeft ? (left * 6 / ballsLeft).toFixed(2) : '—'}</dd></div>
+        </dl>
+      </div>
+      {left !== null && ballsLeft !== null && <p className="chase-line">{left} runs needed from {ballsLeft} balls</p>}
+    </div>
+  </header>;
+}
+function Table({ headings, rows, caption }: { headings: string[]; rows: ReactNode[][]; caption: string }) {
+  return <div className="table-scroll"><table className="figures"><caption className="sr-only">{caption}</caption>
+    <thead><tr>{headings.map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+    <tbody>{rows.map((row, i) => <tr key={i}>{row.map((cell, j) => j === 0
+      ? <th scope="row" key={j}>{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody>
+  </table></div>;
+}
+function BowlingTable({ innings, names }: { innings: Innings; names?: string[] }) {
+  const rows = names ? names.map(name => {
+    const b = innings.bowling.find(line => line.name === name);
+    return b ? [b.name, b.overs, b.maidens, b.runs, b.wickets, b.economy.toFixed(2)] : [name, '—', '—', '—', '—', '—'];
+  }) : innings.bowling.map(b => [b.name, b.overs, b.maidens, b.runs, b.wickets, b.economy.toFixed(2)]);
+  return rows.length ? <Table caption="Bowling figures" headings={['Bowler', 'O', 'M', 'R', 'W', 'Econ']}
+    rows={rows} /> : <Empty>No bowling figures recorded.</Empty>;
+}
+export function OverGroups({ balls, limit = 4 }: { balls: Ball[]; limit?: number }) {
+  const groups = new Map<number, Ball[]>();
+  for (const ball of balls) groups.set(ball.over, [...(groups.get(ball.over) ?? []), ball]);
+  return groups.size ? <div className="over-groups">{[...groups].reverse().slice(0, limit).map(([number, deliveries]) =>
+    <div className="over-row" key={number}><strong>Over {number}</strong>
+      <div className="ball-tokens">{deliveries.map(b => <span key={b.seq} className={'ball-token ' + (b.wicket ? 'wicket' : b.runsBat === 6 ? 'six' : b.runsBat === 4 ? 'four' : '')}
+        aria-label={`Ball ${ballLabel(b)}: ${ballResult(b)}`}>{ballResult(b)}</span>)}</div>
+      <span className="over-total">{deliveries.reduce((n, b) => n + b.runsBat + b.extras, 0)} runs</span>
+    </div>)}</div> : <Empty>No deliveries recorded yet.</Empty>;
+}
+export function LivePanel({ card, data, balls }: { card: Card | null; data: GameScorecard | null; balls: Ball[] }) {
+  const innings = data?.innings.find(i => i.number === card?.predictionWindow.innings);
+  const current = balls.filter(b => b.innings === card?.predictionWindow.innings);
+  const bowler = card?.bowlers[0];
+  const previous = [...current].reverse().find(b => b.bowler !== bowler)?.bowler;
+  const stand = innings?.partnerships.at(-1);
+  const lastWicket = innings?.fall.at(-1);
+  const latest = current.at(-1);
+  if (!card) return <Empty>Loading live match…</Empty>;
+  return <div className="panel-stack">
+    <section><h2>At the crease</h2>
+      <Table caption="Current batting" headings={['Batter', 'R', 'B', '4s', '6s', 'SR']}
+        rows={card.batters.map((name, i) => {
+          const b = card.battingFigures.find(x => x.name === name);
+          return [<span>{name}{i === 0 && <span className="strike-mark" aria-label="on strike"> *</span>}</span>,
+            b?.runs ?? '—', b?.balls ?? '—', b?.fours ?? '—', b?.sixes ?? '—', b ? strikeRate(b.runs, b.balls) : '—'];
+        })} />
+    </section>
+    <section><h2>Bowling now</h2><p className="detail-line">Current · {bowler ?? '—'} {previous && <> / Previous · {previous}</>}</p>
+      {innings ? <BowlingTable innings={innings} names={[bowler, previous].filter((n): n is string => !!n)} />
+      : <Empty>{bowler ?? 'No bowler recorded yet.'}</Empty>}</section>
+    <section className="fact-row"><div><h3>Partnership</h3><p>{stand && !stand.endedWithWicket ? `${stand.runs} (${stand.balls} balls)` : '—'}</p></div>
+      <div><h3>Last wicket</h3><p>{lastWicket ? `${lastWicket.player ?? 'Unknown'} · ${lastWicket.runs}/${lastWicket.wicket}` : 'No wickets yet'}</p></div></section>
+    <section><h2>Recent overs</h2><OverGroups balls={current} /></section>
+    <section><h2>Latest commentary</h2>{latest ? <CommentaryRow ball={latest} /> : <Empty>Waiting for the first delivery.</Empty>}</section>
+  </div>;
+}
+export function ScorecardPanel({ data }: { data: GameScorecard | null }) {
+  if (!data?.innings.length) return <Empty>No innings have been recorded yet.</Empty>;
+  return <div className="panel-stack">{data.innings.map(i => <section className="innings-card" key={i.number}>
+    <h2>Innings {i.number} <span className="heading-score">{i.runs}/{i.wickets} · {overs(i.legalBalls)} overs</span></h2>
+    <Table caption={`Innings ${i.number} batting`} headings={['Batter', 'Dismissal', 'R', 'B', '4s', '6s', 'SR']}
+      rows={i.batting.map(b => [b.name, b.dismissal ? [b.dismissal, b.bowler].filter(Boolean).join(' · ') : 'Not out',
+        b.runs, b.balls, b.fours, b.sixes, strikeRate(b.runs, b.balls)])} />
+    <p className="detail-line"><b>Extras</b> {Object.entries(i.extras).map(([type, n]) => `${type} ${n}`).join(' · ') || '0'}</p>
+    <p className="detail-line"><b>Total</b> {i.runs}/{i.wickets} ({overs(i.legalBalls)} overs)</p>
+    <p className="detail-line"><b>Yet to bat</b> Playing XI not recorded</p>
+    <h3>Bowling</h3><BowlingTable innings={i} />
+    <h3>Fall of wickets</h3>{i.fall.length ? <p className="detail-line">{i.fall.map(f => `${f.runs}/${f.wicket} ${f.player ?? 'Unknown'} (${f.ball})`).join(' · ')}</p> : <Empty>No wickets yet.</Empty>}
+    <h3>Partnerships</h3>{i.partnerships.length ? <Table caption="Partnerships" headings={['Batters', 'R', 'B']}
+      rows={i.partnerships.map(p => [[p.first, p.second].filter(Boolean).join(' / '), p.runs, p.balls])} /> : <Empty>No partnerships recorded.</Empty>}
+  </section>)}</div>;
+}
+function CommentaryRow({ ball: b }: { ball: Ball }) {
+  const kind = b.wicket ? 'wicket' : b.runsBat === 6 ? 'six' : b.runsBat === 4 ? 'four' : '';
+  return <article className={'commentary-row ' + kind}><b className="ball-index">{ballLabel(b)}</b>
+    <div><strong>{b.wicket ? 'Wicket' : b.runsBat === 6 ? 'Six' : b.runsBat === 4 ? 'Four' : `${ballResult(b)} runs`}</strong>
+      <p>{b.commentary || `${b.bowler} to ${b.striker}`}</p></div></article>;
+}
+export function CommentaryPanel({ balls }: { balls: Ball[] }) {
+  const [filter, setFilter] = useState<'All' | 'Wickets' | 'Boundaries'>('All');
+  const groups = new Map<string, Ball[]>();
+  for (const b of balls) {
+    const key = `${b.innings}-${b.over}`;
+    groups.set(key, [...(groups.get(key) ?? []), b]);
+  }
+  return <><div className="filter-bar" aria-label="Commentary filter">{(['All', 'Wickets', 'Boundaries'] as const).map(f =>
+    <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>)}</div>
+    {!balls.length && <Empty>No commentary recorded yet.</Empty>}
+    {[...groups.values()].reverse().map(group => {
+      const last = group.at(-1)!;
+      const visible = [...group].reverse().filter(b => filter === 'All' || (filter === 'Wickets' ? !!b.wicket : b.runsBat === 4 || b.runsBat === 6));
+      if (!visible.length) return null;
+      return <section className="commentary-over" key={`${last.innings}-${last.over}`}>
+        <h3>Innings {last.innings} · Over {last.over}</h3>
+        {group.filter(b => b.legal).length === 6 && <p className="over-summary">Over end · {group.reduce((n, b) => n + b.runsBat + b.extras, 0)} runs · {group.filter(b => b.wicket).length} wickets · {last.score.runs}/{last.score.wickets}</p>}
+        {visible.map(b => <CommentaryRow key={b.seq} ball={b} />)}
+      </section>;
+    })}</>;
+}
+export function OversPanel({ data }: { data: GameScorecard | null }) {
+  return data?.innings.length ? <div className="panel-stack">{data.innings.map(i => <section key={i.number}>
+    <h2>Innings {i.number}</h2>{i.overs.length ? i.overs.map(o => <div className="over-row" key={o.number}>
+      <strong>Over {o.number}</strong><div className="ball-tokens">{data.balls.filter(b => b.innings === i.number && b.over === o.number).map(b =>
+        <span key={b.seq} className={'ball-token ' + (b.wicket ? 'wicket' : b.runsBat === 6 ? 'six' : b.runsBat === 4 ? 'four' : '')}
+          aria-label={`Ball ${ballLabel(b)}: ${ballResult(b)}`}>{ballResult(b)}</span>)}</div>
+      <span className="over-total">{o.runs} runs · {o.wickets} wkts · {o.endScore}/{o.endWickets}</span>
+    </div>) : <Empty>No overs recorded.</Empty>}
+  </section>)}</div> : <Empty>No overs recorded yet.</Empty>;
+}
+export function MatchInfo({ card, data }: { card: Card | null; data: GameScorecard | null }) {
+  const observed = [...new Set(data?.balls.flatMap(b => [b.striker, b.nonStriker, b.bowler]) ?? [])];
+  return <div className="panel-stack"><section><h2>Match information</h2>
+    <p className="detail-line"><b>Teams</b> {card?.teams.join(' · ') ?? 'Loading…'}</p>
+    <p className="detail-line"><b>Playing XI</b> A confirmed XI is not recorded in the match data.</p>
+    <h3>Players observed in deliveries</h3>{observed.length ? <ul className="player-list">{observed.map(n => <li key={n}>{n}</li>)}</ul> : <Empty>No players recorded yet.</Empty>}
+  </section></div>;
+}
