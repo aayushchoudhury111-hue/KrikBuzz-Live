@@ -136,6 +136,8 @@ input, textarea { min-width: 0; border: 1px solid var(--line); border-radius: 3p
 .ask-form, .auth-form, .auth-form label { display: grid; gap: 8px; }
 .ask-form label, .auth-form label { font-size: 13px; }
 .ask-form textarea { width: 100%; resize: vertical; }
+.voice-language { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-language select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); }
 .answer, .summary { border-left: 3px solid var(--accent); padding: 8px 10px; background: var(--paper); margin-top: 12px; }
 .auth-dialog { width: min(400px, calc(100% - 24px)); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 18px; }
 .auth-dialog::backdrop { background: #20252288; }

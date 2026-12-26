@@ -1,52 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Empty } from './MatchPanels';
 import type { Card } from './matchView';
 import type { Fans } from './useFans';
+import { useVoiceInput } from './useVoiceInput';
 
-type SpeechResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
-type SpeechRecognizer = {
-  lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: SpeechResult) => void) | null;
-  onend: (() => void) | null; onerror: ((event: { error: string }) => void) | null;
-  start(): void; stop(): void;
-};
-type SpeechWindow = Window & {
-  SpeechRecognition?: new () => SpeechRecognizer;
-  webkitSpeechRecognition?: new () => SpeechRecognizer;
-};
 export function FanPanel({ tab, fans: f, card }: { tab: string; fans: Fans; card: Card | null }) {
-  const [listening, setListening] = useState(false);
-  const [voiceError, setVoiceError] = useState('');
-  const recognition = useRef<SpeechRecognizer | null>(null);
+  const voice = useVoiceInput(tab === 'Ask', text => { f.setQuestion(text); f.setAnswer(null); });
   const chatList = useRef<HTMLDivElement>(null);
   const newest = f.chats.at(-1)?.id;
-  const Speech = (window as SpeechWindow).SpeechRecognition ?? (window as SpeechWindow).webkitSpeechRecognition;
-  const voiceAvailable = window.isSecureContext && !!Speech;
-  useEffect(() => () => recognition.current?.stop(), []);
   useEffect(() => {
     if (tab === 'Chat' && chatList.current) chatList.current.scrollTop = chatList.current.scrollHeight;
   }, [tab, newest, f.chatLoading]);
-  useEffect(() => {
-    if (tab !== 'Ask') { recognition.current?.stop(); setListening(false); }
-  }, [tab]);
-  const startVoice = () => {
-    if (!Speech || !voiceAvailable) return;
-    if (listening) { recognition.current?.stop(); return; }
-    setVoiceError('');
-    try {
-      const r = new Speech(); recognition.current = r; r.lang = navigator.language || 'en-US';
-      r.continuous = false; r.interimResults = false;
-      r.onresult = e => { const text = e.results[0]?.[0]?.transcript; if (text) { f.setQuestion(text.slice(0, 300)); f.setAnswer(null); } };
-      r.onend = () => setListening(false);
-      r.onerror = e => {
-        setListening(false);
-        setVoiceError(e.error === 'not-allowed' || e.error === 'service-not-allowed'
-          ? 'Microphone access was denied. Allow it in your browser settings or type your question.'
-          : e.error === 'audio-capture' ? 'No microphone was found. You can type your question instead.'
-          : 'Voice input could not start or complete. Try again or type your question.');
-      };
-      r.start(); setListening(true);
-    } catch { setListening(false); setVoiceError('Voice input could not start. You can type your question instead.'); }
-  };
   if (tab === 'Predict') return <section><h2>Predict the next over</h2>
     <p className="detail-line">Over {card?.predictionWindow.over ?? '—'} · {card?.predictionWindow.open ? 'Open' : 'Locked'}</p>
     <div className="choice-row">{['0-5', '6-10', '11+'].map(b => <button key={b} aria-pressed={f.bucket === b} onClick={() => f.setBucket(b)}>{b} runs</button>)}</div>
@@ -71,12 +35,19 @@ export function FanPanel({ tab, fans: f, card }: { tab: string; fans: Fans; card
     <form className="ask-form" onSubmit={e => void f.submitAsk(e)}><label htmlFor="question">Your question</label>
       <textarea id="question" value={f.question} onChange={e => f.setQuestion(e.target.value)} maxLength={300} rows={3} />
       <div className="choice-row"><button className="primary" disabled={f.askLoading || !f.question.trim()}>{f.askLoading ? 'Checking…' : f.token ? 'Ask' : 'Log in to ask'}</button>
-        {voiceAvailable && <button type="button" onClick={startVoice}>{listening ? 'Stop listening' : 'Voice input'}</button>}</div>
-      {!voiceAvailable && <p className="detail-line" role="status">{!window.isSecureContext
+        {voice.available && <button type="button" onClick={voice.toggle} disabled={voice.state === 'stopping'}
+          aria-pressed={voice.state !== 'idle'}>{voice.state === 'idle' ? 'Voice input' : 'Stop listening'}</button>}</div>
+      {voice.available && <label className="voice-language">Speech language
+        <select value={voice.language} disabled={voice.state !== 'idle'} onChange={e => voice.setLanguage(e.target.value)}>
+          {[...new Set([voice.language, 'en-IN', 'hi-IN', 'en-US'])].map(lang =>
+            <option key={lang} value={lang}>{lang === 'en-IN' ? 'English (India)' : lang === 'hi-IN' ? 'Hindi (India)' : lang === 'en-US' ? 'English (US)' : lang}</option>)}
+        </select></label>}
+      {!voice.available && <p className="detail-line" role="status">{!voice.secure
         ? 'Voice input requires HTTPS or localhost. You can still type your question.'
         : 'Voice input is unavailable in this browser. Try Chrome or type your question.'}</p>}
-      {listening && <p role="status">Listening…</p>}
-      {voiceError && <p role="alert">{voiceError}</p>}
+      {voice.available && voice.state === 'idle' && !voice.error && <p className="detail-line">Allow microphone access when prompted, then speak when listening starts.</p>}
+      {voice.state !== 'idle' && <p role="status">{voice.state === 'starting' ? 'Starting microphone… Check the permission prompt.' : voice.state === 'stopping' ? 'Finishing…' : 'Listening…'}</p>}
+      {voice.error && <p role="alert">{voice.error} Typing is still available.</p>}
     </form>{f.answer && <p className="answer" role="status">{f.answer.answer}</p>}</section>;
 }
 export function AuthDialog({ fans: f }: { fans: Fans }) {
