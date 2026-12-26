@@ -17,6 +17,7 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
   const [status, setStatus] = useState(navigator.onLine ? 'Connecting' : 'Offline');
   const [error, setError] = useState('');
   const last = useRef(view.card?.lastSeq ?? 0);
+  const hasCard = useRef(!!view.card);
   const socket = useRef<WebSocket | null>(null);
   const refresh = useCallback(async () => {
     try {
@@ -25,10 +26,11 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
       const snapshot = await r.json() as Card;
       if (snapshot.lastSeq >= last.current) writePublicCache('krikbuzz-public-card-v1', snapshot);
       setView(v => receiveSnapshot(v, snapshot));
+      hasCard.current = true;
       last.current = Math.max(last.current, snapshot.lastSeq);
       setError('');
     } catch {
-      setError('Could not refresh the scoreboard. Your last available score remains visible.');
+      if (!hasCard.current) setError('Could not load the scoreboard. Please try again.');
     }
   }, []);
   useEffect(() => {
@@ -90,6 +92,8 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
 
 export function useScorecard(game: number | undefined, seq: number | undefined) {
   const [data, setData] = useState<GameScorecard | null>(() => readPublicCache<GameScorecard>('krikbuzz-public-scorecard-v1'));
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const wanted = useRef({ game, seq });
@@ -104,12 +108,14 @@ export function useScorecard(game: number | undefined, seq: number | undefined) 
         const r = await fetch('/api/matches/demo/scorecard');
         if (!r.ok) throw Error(`Scorecard request failed (HTTP ${r.status}).`);
         const result = await r.json() as GameScorecard;
-        if (result.game === wanted.current.game) {
+        if (result.game === wanted.current.game &&
+            !(dataRef.current?.game === result.game && dataRef.current.lastSeq > result.lastSeq)) {
           writePublicCache('krikbuzz-public-scorecard-v1', result);
           setData(result); setError('');
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Scorecard unavailable.');
+        if (dataRef.current?.game !== requested.game)
+          setError(e instanceof Error ? e.message : 'Scorecard unavailable.');
       } finally {
         running.current = false;
         if (wanted.current.game !== requested.game || wanted.current.seq !== requested.seq) setRetry(n => n + 1);

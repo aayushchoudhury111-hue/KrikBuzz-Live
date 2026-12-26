@@ -22,3 +22,10 @@ export function ballResult(b: Ball): string {
   if (b.extraType === 'no-ball') return `Nb${b.runsBat ? '+' + b.runsBat : ''}`;
   return String(b.runsBat + b.extras);
 }
+export function ballTone(b: Ball): string {
+  if (b.wicket) return 'wicket';
+  if (b.extraType === 'wide' || b.extraType === 'no-ball') return 'extra';
+  if (b.runsBat === 6) return 'six';
+  if (b.runsBat === 4) return 'four';
+  return 'normal';
+}

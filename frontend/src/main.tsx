@@ -17,7 +17,7 @@ function Tabs({ active, select }: { active: Tab; select: (tab: Tab) => void }) {
       : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
     if (next < 0) return;
     e.preventDefault(); select(tabs[next]);
-    document.getElementById(`match-tab-${next}`)?.focus();
+    document.getElementById(`match-tab-${next}`)?.focus({ preventScroll: true });
   };
   return <nav className="match-tabs" role="tablist" aria-label="Match centre sections" onKeyDown={onKeyDown}>
     {tabs.map((tab, i) => <button key={tab} id={`match-tab-${i}`} role="tab" aria-selected={active === tab}
@@ -48,8 +48,10 @@ function App() {
     <MatchHeader card={card} status={status} account={fans.token ? `${fans.userName} · Log out` : 'Log in'} onAccount={account} />
     <div className="centre-body">
       <Tabs active={tab} select={setTab} />
-      {(status === 'Offline' || status === 'Reconnecting') && <p className="status-note" role="status">
-        {status === 'Offline' ? 'Offline. Showing the last available score.' : 'Reconnecting. Scores may be delayed.'}</p>}
+      <div className="match-status-slot" role="status">
+        {status === 'Offline' ? 'Offline. Showing the last available score.'
+          : status === 'Reconnecting' ? 'Reconnecting. Scores may be delayed.' : null}
+      </div>
       {(error || fans.error) && !fans.authOpen && <div className="notice" role="alert">{error || fans.error}
         {error ? <button onClick={() => void refresh()}>Retry</button> : <button onClick={() => fans.setError('')}>Dismiss</button>}</div>}
       {fans.notice && <div className="notice" role="status">{fans.notice}<button onClick={() => fans.setNotice('')}>Dismiss</button></div>}
@@ -58,15 +60,14 @@ function App() {
           <div className="panel-title"><h1>{tab === 'Ask' ? 'Ask the match' : tab}</h1>
             {card && <span>Game {card.game} · Innings {card.predictionWindow.innings}</span>}</div>
           {needsData && scorecard.error && <div className="notice" role="alert">{scorecard.error}<button onClick={scorecard.retry}>Retry</button></div>}
-          {tab === 'Live' && scorecard.data && card && scorecard.data.lastSeq < card.lastSeq &&
-            <p className="status-note" role="status">Updating detailed figures…</p>}
           {tab === 'Live' && <LivePanel card={card} data={scorecard.data} balls={balls} />}
           {tab === 'Scorecard' && (!scorecard.data
             ? <Empty>{scorecard.error ? 'Scorecard details are unavailable.' : 'Loading scorecard…'}</Empty>
-            : <ScorecardPanel data={scorecard.data} />)}
+            : <div className="detail-scroll"><ScorecardPanel data={scorecard.data} /></div>)}
           {tab === 'Commentary' && <>{summary && <aside className="summary"><h3>Innings summary</h3><p>{summary}</p></aside>}
             {!card ? <Empty>Loading commentary…</Empty> : <CommentaryPanel balls={balls} />}</>}
-          {tab === 'Overs' && (!scorecard.data && !scorecard.error ? <Empty>Loading overs…</Empty> : <OversPanel data={scorecard.data} />)}
+          {tab === 'Overs' && (!scorecard.data && !scorecard.error ? <Empty>Loading overs…</Empty>
+            : <div className="detail-scroll"><OversPanel data={scorecard.data} /></div>)}
           {tab === 'Match info' && <MatchInfo card={card} balls={balls} />}
           {['Predict', 'Leaderboard', 'Chat', 'Ask'].includes(tab) && <FanPanel tab={tab} fans={fans} card={card} />}
         </main>
