@@ -2,6 +2,52 @@
 
 Krikbuzz is a Spring Boot and React cricket match centre. It serves the SPA and JSON API from one origin, streams deliveries over a native WebSocket, and uses Redis for cross-instance delivery and simulator leadership.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the deployment diagram, data model
+and trade-offs, and [docs/API.md](docs/API.md) for the API and WebSocket contract.
+
+## Submission links
+
+- Repository — https://github.com/aayushchoudhury111-hue/KrikBuzz-Live
+- Live app — https://krikbuzz-live-ug93.onrender.com
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| Auth and roles | Signup, login, JWT and server-side fan/admin authorization |
+| Live score and replay | Sequenced deliveries, scorecard, reconnect and Redis fan-out |
+| Predictions | Next-over locking, duplicate protection, 10/3/0 scoring and leaderboard |
+| Chat | Realtime messages, rate limiting, local and optional LLM moderation |
+| AI | Validated commentary, grounded Ask and innings summaries with deterministic fallbacks |
+| Mobile and offline | Responsive UI, keyboard controls and cached scorecard |
+| Optional features | Voice Ask and opt-in wicket push; push requires VAPID configuration |
+
+The hosted environment can retain older code until a new deployment completes.
+AI output depends on provider availability and budget. A template or computed
+summary is a valid fallback. The hosted push configuration must be enabled
+before notifications can be tested.
+
+## Test logins
+
+For a local review, sign up a disposable fan using `reviewer@example.test`
+and a local-only password of your choice, then log in with the same details.
+The admin account is seeded from `ADMIN_EMAIL` and `ADMIN_PASSWORD` on
+first startup. Set those privately in your local `.env` or deployment
+environment. Do not publish production credentials. Hosted reviewers can
+create their own fan account through signup.
+
+## AI usage log
+
+| Date | Use | Verification |
+| --- | --- | --- |
+| 2026-12-27 | Codex-assisted review, implementation and tests for commentary budgets and summary validation | Backend tests and frontend build passed locally |
+| 2026-12-27 | Gemini/Groq integration paths reviewed; Gemini commentary and Groq-first foreground routing use stored facts | Provider tests used a fake HTTP provider; hosted sample contained template commentary and computed summaries |
+| 2026-12-27 | Hosted WebSocket load test | 50 clients, 10 reconnects, 0 gaps or duplicates, live max 418 ms in that run |
+
+The application logs provider outcomes without logging keys. These entries
+describe observed checks and assistance. They do not establish that every
+hosted ball was AI-written or that a provider has unlimited quota.
+
 ## Local setup
 
 Prerequisites: Java 21, Node.js, Docker Compose, and a copy of this repository. Copy `.env.example` to `.env` and replace the local credentials before exposing the app beyond a development machine. Then run:
