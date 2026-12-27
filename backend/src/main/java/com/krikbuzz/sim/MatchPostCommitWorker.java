@@ -27,7 +27,7 @@ public class MatchPostCommitWorker {
             hub.broadcast(match, Map.of("type", "prediction_window", "game", windowGame,
                     "innings", windowInnings, "over", windowOver, "open", true));
         }
-        if (scoreOver) predictions.scoreOver(match, game, innings, over, ended);
         if (ended) summaries.generate(match, game, innings);
+        if (scoreOver) predictions.scoreOver(match, game, innings, over, ended);
     }
 }

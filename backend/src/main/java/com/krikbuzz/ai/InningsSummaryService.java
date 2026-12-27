@@ -74,6 +74,12 @@ public class InningsSummaryService {
         }).toList();
     }
 
+    /** A read-only preview or fallback from scorecard deliveries. No provider calls. */
+    public SummaryView computedHighlights(int game,int innings,List<BallEntity> deliveries) {
+        Output result=computed(facts(deliveries,null));
+        return new SummaryView(game,innings,result.summary(),result.highlights(),result.source());
+    }
+
     Output summarize(List<BallEntity> deliveries) { return enhance(facts(deliveries,null)); }
     private static Output computed(List<Fact> facts) {
         List<String> lines=facts.stream().map(Fact::text).toList();

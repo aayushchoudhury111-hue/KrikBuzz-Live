@@ -138,12 +138,12 @@ function CommentaryRow({ ball: b }: { ball: Ball }) {
       <span className="commentary-source">{b.commentarySource === 'ai' ? 'AI commentary' : 'Template'}</span>
       <p title={b.commentary || `${b.bowler} to ${b.striker}`}>{b.commentary || `${b.bowler} to ${b.striker}`}</p></div></article>;
 }
-export function InningsSummaryCards({ summaries }: { summaries: InningsSummary[] }) {
+export function InningsSummaryCards({ summaries, live = false }: { summaries: InningsSummary[]; live?: boolean }) {
   return <>{summaries.map(s => <aside className="summary" key={`${s.game}-${s.innings}`}>
-    <h3>Innings {s.innings} summary · Game {s.game}</h3>
-    <p>{s.summary}</p>
+    <h3>{live ? 'Live innings highlights' : 'Innings summary'} · Innings {s.innings} · Game {s.game}</h3>
+    {!live && <p>{s.summary}</p>}
     <ol>{s.highlights.map((line, i) => <li key={i}>{line}</li>)}</ol>
-    <p>{s.source === 'ai' ? 'AI-written' : s.source === 'mixed' ? 'AI-assisted and computed' : 'Computed'}</p>
+    <p>{live ? 'Computed from live deliveries' : s.source === 'ai' ? 'AI-written' : s.source === 'mixed' ? 'AI-assisted and computed' : 'Computed'}</p>
   </aside>)}</>;
 }
 export function CommentaryPanel({ balls }: { balls: Ball[] }) {

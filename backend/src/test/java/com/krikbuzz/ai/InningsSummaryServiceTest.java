@@ -74,6 +74,14 @@ class InningsSummaryServiceTest {
         assertEquals(expected,service.summarize(List.of(ball())).highlights());
         verify(llm,never()).complete(any(),anyString(),anyString(),any());
     }
+    @Test void liveAndCompletedFallbacksHaveThreeHighlightsWithoutCallingAProvider() {
+        var result=service.computedHighlights(2,1,List.of(ball()));
+        assertEquals(2,result.game());
+        assertEquals(1,result.innings());
+        assertEquals(3,result.highlights().size());
+        assertEquals("computed",result.source());
+        verifyNoInteractions(llm);
+    }
     @Test void repeatedGenerationDoesNotCallProvider() {
         var summaries=mock(InningsSummaryRepository.class);
         when(summaries.existsById(new InningsSummaryKey("demo",1,1))).thenReturn(true);

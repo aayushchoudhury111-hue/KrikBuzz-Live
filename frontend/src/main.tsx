@@ -68,10 +68,12 @@ function App() {
           </nav>}
           {needsData && scorecard.error && <div className="notice" role="alert">{scorecard.error}<button onClick={scorecard.retry}>Retry</button></div>}
           {destination === 'Home' && <LivePanel compact card={card} data={scorecard.data} balls={balls} />}
+          {destination === 'Home' && scorecard.data?.liveHighlights && <InningsSummaryCards summaries={[scorecard.data.liveHighlights]} live />}
           {destination === 'Scorecard' && scoreView === 'Scorecard' && (!scorecard.data
             ? <Empty>{scorecard.error ? 'Scorecard details are unavailable.' : 'Loading scorecard…'}</Empty>
             : <ScorecardPanel data={scorecard.data} />)}
           {destination === 'Scorecard' && scoreView === 'Commentary' && <><InningsSummaryCards summaries={[...summaries.values()].sort((a, b) => b.game - a.game || b.innings - a.innings)} />
+            {scorecard.data?.liveHighlights && <InningsSummaryCards summaries={[scorecard.data.liveHighlights]} live />}
             {!card ? <Empty>Loading commentary…</Empty> : <CommentaryPanel balls={balls} />}</>}
           {destination === 'Scorecard' && scoreView === 'Overs' && (!scorecard.data && !scorecard.error
             ? <Empty>Loading overs…</Empty> : <OversPanel data={scorecard.data} />)}

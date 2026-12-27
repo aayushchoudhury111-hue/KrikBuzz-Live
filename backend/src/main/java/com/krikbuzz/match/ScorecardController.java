@@ -18,7 +18,8 @@ public class ScorecardController {
     public ScorecardController(JdbcTemplate jdbc,InningsSummaryService summaries) { this.jdbc = jdbc; this.summaries=summaries; }
     private record Snapshot(int game, long lastSeq) { }
     public record Scorecard(int game, long lastSeq, List<GameScorecard.Innings> innings,
-                            List<Map<String,Object>> balls,List<InningsSummaryService.SummaryView> summaries) { }
+                            List<Map<String,Object>> balls,List<InningsSummaryService.SummaryView> summaries,
+                            InningsSummaryService.SummaryView liveHighlights) { }
     @GetMapping("/{id}/scorecard")
     public Scorecard scorecard(@PathVariable("id") String id) {
         try {
@@ -61,8 +62,28 @@ public class ScorecardController {
         }, id, state.game, state.lastSeq);
         Map<Integer,List<BallEntity>> grouped = new LinkedHashMap<>();
         for (BallEntity ball : deliveries) grouped.computeIfAbsent(ball.innings, n -> new ArrayList<>()).add(ball);
+        List<InningsSummaryService.SummaryView> stored = new ArrayList<>(summaries.stored(id,state.game));
+        // A completed innings remains visible while background generation is pending,
+        // or if that worker failed. Stored AI summaries take precedence.
+        for (var entry : grouped.entrySet()) {
+            int number = entry.getKey();
+            var last = entry.getValue().getLast();
+            boolean ended = com.krikbuzz.sim.DeliveryRules.inningsEnded(last.wicketsTotal,
+                    last.legalBallsTotal, last.runsTotal, last.target);
+            if (ended && stored.stream().noneMatch(s -> s.game() == state.game && s.innings() == number))
+                stored.add(summaries.computedHighlights(state.game, number, entry.getValue()));
+        }
+        InningsSummaryService.SummaryView live = null;
+        if (!deliveries.isEmpty()) {
+            int current = deliveries.getLast().innings;
+            // Do not show a finished innings as live after the simulator has moved on.
+            var last = deliveries.getLast();
+            boolean ended = com.krikbuzz.sim.DeliveryRules.inningsEnded(last.wicketsTotal,
+                    last.legalBallsTotal, last.runsTotal, last.target);
+            if (!ended) live = summaries.computedHighlights(state.game, current, grouped.get(current));
+        }
         return new Scorecard(state.game, state.lastSeq,
                 grouped.entrySet().stream().map(e -> GameScorecard.innings(e.getKey(), e.getValue())).toList(),
-                deliveries.stream().map(MatchController::wire).toList(),summaries.stored(id,state.game));
+                deliveries.stream().map(MatchController::wire).toList(),stored,live);
     }
 }

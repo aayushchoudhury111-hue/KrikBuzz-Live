@@ -59,7 +59,7 @@ as separate commentary events and are persisted for replay.
 
 ## GET /api/matches/{id}/scorecard
 
-Returns the current game as `{game,lastSeq,innings,balls,summaries}`. Unknown matches return 404.
+Returns the current game as `{game,lastSeq,innings,balls,summaries,liveHighlights}`. Unknown matches return 404.
 The `balls` array uses the ball JSON above, ordered by sequence. Each innings contains
 `number,runs,wickets,legalBalls,extras,batting,bowling,fall,partnerships,overs`.
 Batting rows contain `name,runs,balls,fours,sixes,dismissal,bowler`. Bowling rows
@@ -79,4 +79,8 @@ also retains `text` as an alias of `summary`. The server computes the facts from
 stored deliveries, validates each model highlight against its own facts, and
 uses computed text when validation or the provider fails. The summary must match
 the validated highlights in order. Existing summaries are marked `computed`.
+`liveHighlights` is null when no innings is in progress. Otherwise it has the
+same shape as a summary and contains 3 computed highlights from current deliveries.
+Completed innings without a stored summary also receive a computed fallback in
+`summaries` while background generation is pending or unavailable.
 
