@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LlmBudget {
     private static final Logger LOG = LoggerFactory.getLogger(LlmBudget.class);
-    private static final long MIN_INTERVAL_MS = 120_000;
+    private static final long MIN_INTERVAL_MS = 30_000;
     private static final String FOREGROUND = "krikbuzz:{llm}:foreground";
     private static final String COMMENTARY = "krikbuzz:{llm}:commentary:interval";
     private static final String WATERMARK = "krikbuzz:{llm}:commentary:seq";
@@ -30,9 +30,8 @@ public class LlmBudget {
             "redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',now); " +
             "if redis.call('ZCARD',KEYS[1])>0 then return 0 end; " +
             "local previous=tonumber(redis.call('GET',KEYS[3]) or '0'); " +
-            "if tonumber(ARGV[1])<=previous then return 0 end; " +
             "if redis.call('SET',KEYS[2],'1','NX','PX',ARGV[2]) then " +
-            "redis.call('SET',KEYS[3],ARGV[1]); return previous+1 end; return 0");
+            "redis.call('SET',KEYS[3],math.max(previous,tonumber(ARGV[1]))); return previous+1 end; return 0");
     private static final DefaultRedisScript<Long> EXTEND = script(
             "local ttl=redis.call('PTTL',KEYS[1]); if ttl<tonumber(ARGV[1]) then " +
             "redis.call('SET',KEYS[1],'1','PX',ARGV[1]); end; return 1");
@@ -52,11 +51,11 @@ public class LlmBudget {
     private long lastCommentarySeq;
 
     public LlmBudget(StringRedisTemplate redis, @Value("${app.redis.enabled:true}") boolean shared) {
-        this(redis, shared, MIN_INTERVAL_MS);
+        this(redis, shared, 60_000);
     }
     @Autowired
     public LlmBudget(StringRedisTemplate redis, @Value("${app.redis.enabled:true}") boolean shared,
-            @Value("${app.llm.commentary.interval-ms:120000}") long intervalMs) {
+            @Value("${app.llm.commentary.interval-ms:60000}") long intervalMs) {
         this.redis = redis; this.shared = shared;
         this.intervalMs = Math.max(MIN_INTERVAL_MS, intervalMs);
     }
@@ -110,9 +109,9 @@ public class LlmBudget {
             }
         }
         long now = System.currentTimeMillis();
-        if (now < nextCommentary || seq <= lastCommentarySeq) return -1;
+        if (now < nextCommentary) return -1;
         long previous = lastCommentarySeq;
-        lastCommentarySeq = seq;
+        lastCommentarySeq = Math.max(lastCommentarySeq, seq);
         nextCommentary = now + intervalMs;
         return previous;
     }

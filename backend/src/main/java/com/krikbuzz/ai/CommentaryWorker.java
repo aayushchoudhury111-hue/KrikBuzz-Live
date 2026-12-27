@@ -43,8 +43,7 @@ public class CommentaryWorker {
         if (now < nextCheckAt || !hub.hasClients(MATCH) || !llm.available(LlmClient.Purpose.COMMENTARY)) return;
         nextCheckAt = now + 5_000;
         try {
-            List<BallEntity> candidates = balls.findTop48ByMatchIdOrderBySeqDesc(MATCH).stream().limit(batchSize)
-                    .filter(b -> !"ai".equals(b.commentarySource))
+            List<BallEntity> candidates = balls.findTop48ByMatchIdAndCommentarySourceOrderBySeqAsc(MATCH,"template").stream().limit(batchSize)
                     .sorted(Comparator.comparingLong(b -> b.seq)).toList();
             if (candidates.isEmpty()) return;
             // The shared gate permits one HTTP attempt per configured interval across instances.
@@ -52,7 +51,9 @@ public class CommentaryWorker {
             long previous = budget.reserveCommentary(candidates.getLast().seq);
             if (previous < 0) return;
             nextCheckAt = now + budget.commentaryIntervalMs();
-            List<BallEntity> batch = candidates.stream().filter(b -> b.seq > previous).toList();
+            // Only successful updates leave the template queue. Failed or missing
+            // lines remain eligible at the next interval, on either instance.
+            List<BallEntity> batch = candidates;
             String prompt = json.writeValueAsString(batch.stream().map(this::fields).toList());
             if (!hub.hasClients(MATCH)) return;
             var answer = llm.complete(LlmClient.Purpose.COMMENTARY,

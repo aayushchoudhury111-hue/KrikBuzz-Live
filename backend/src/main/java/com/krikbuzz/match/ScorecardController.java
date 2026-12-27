@@ -41,7 +41,8 @@ public class ScorecardController {
                 SELECT match_id, seq, game, innings, over_no, ball_in_over, striker, non_striker,
                        bowler, runs_bat, extras, extra_type, legal, wicket_type, player_out,
                        runs_total, wickets_total, legal_balls_total, target, commentary,
-                       commentary_source, created_at
+                       commentary_source, created_at, next_game, next_innings, next_striker,
+                       next_non_striker, next_bowler, next_target, next_runs, next_wickets, next_legal_balls
                 FROM balls WHERE match_id = ? AND game = ? AND seq <= ? ORDER BY seq
                 """, (rs, row) -> {
             BallEntity b = new BallEntity();
@@ -58,6 +59,15 @@ public class ScorecardController {
             b.commentary = rs.getString("commentary"); b.commentarySource = rs.getString("commentary_source");
             var timestamp = rs.getTimestamp("created_at");
             b.createdAt = timestamp == null ? null : timestamp.toInstant();
+            b.nextGame = rs.getObject("next_game",Integer.class);
+            b.nextInnings = rs.getObject("next_innings",Integer.class);
+            b.nextStriker = rs.getString("next_striker");
+            b.nextNonStriker = rs.getString("next_non_striker");
+            b.nextBowler = rs.getString("next_bowler");
+            b.nextTarget = rs.getObject("next_target",Integer.class);
+            b.nextRuns = rs.getObject("next_runs",Integer.class);
+            b.nextWickets = rs.getObject("next_wickets",Integer.class);
+            b.nextLegalBalls = rs.getObject("next_legal_balls",Integer.class);
             return b;
         }, id, state.game, state.lastSeq);
         Map<Integer,List<BallEntity>> grouped = new LinkedHashMap<>();

@@ -32,7 +32,7 @@ class CommentaryWorkerTest {
         var hub = mock(LiveHub.class);
         when(hub.hasClients("demo")).thenReturn(true);
         when(llm.available(LlmClient.Purpose.COMMENTARY)).thenReturn(true);
-        when(balls.findTop48ByMatchIdOrderBySeqDesc("demo")).thenReturn(List.of(ball(2, 0), ball(1, 4)));
+        when(balls.findTop48ByMatchIdAndCommentarySourceOrderBySeqAsc("demo","template")).thenReturn(List.of(ball(2, 0), ball(1, 4)));
         when(llm.complete(eq(LlmClient.Purpose.COMMENTARY), anyString(), anyString(), any()))
                 .thenReturn(Optional.of("Here are the lines:\n```json\n[{\"seq\":1,\"text\":\"A. Rao finds the boundary.\"}," +
                         "{\"seq\":2,\"text\":\"A. Rao hits six.\"}]\n```\nDone."));

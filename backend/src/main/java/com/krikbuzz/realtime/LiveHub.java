@@ -286,6 +286,7 @@ public class LiveHub extends TextWebSocketHandler implements MessageListener {
         ball.put("commentary", b.commentary);
         ball.put("commentarySource", b.commentarySource);
         ball.put("createdAt", b.createdAt.toString());
+        com.krikbuzz.match.BallStateWire.add(ball,b);
         return ball;
     }
 

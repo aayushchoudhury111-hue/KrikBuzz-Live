@@ -60,7 +60,9 @@ public class SimulatorService {
         this.interval = Math.min(3000, Math.max(250, interval));
     }
 
-    @Scheduled(fixedDelayString = "${app.sim-interval-ms:2500}")
+    public static int scheduleDelay(int configured) { return Math.min(3000, Math.max(250, configured)); }
+
+    @Scheduled(fixedDelayString = "#{T(com.krikbuzz.sim.SimulatorService).scheduleDelay(${app.sim-interval-ms:2500})}")
     @Transactional
     public void tick() {
         if (redisEnabled) {
@@ -121,8 +123,6 @@ public class SimulatorService {
 
         long saveStarted = System.nanoTime();
         // The sequence is assigned while holding the state lock. Persist avoids a merge lookup.
-        ballWriter.insert(ball);
-        Map<String, Object> payload = hub.wire(ball);
         if (wicket != null && state.wickets < 10) state.striker = PlayerRotation.nextBatter(state.wickets);
         if (DeliveryRules.rotates(total, legal, state.legalBalls % 6)) {
             String previous = state.striker;
@@ -148,6 +148,9 @@ public class SimulatorService {
             state.nonStriker = "V. Iyer";
             state.bowler = PlayerRotation.firstBowler();
         }
+        ball.recordStateAfter(state);
+        ballWriter.insert(ball);
+        Map<String, Object> payload = hub.wire(ball);
         int windowGame = state.game;
         int windowInnings = state.innings;
         int windowOver = ended ? 1 : ball.overNo + 1;
