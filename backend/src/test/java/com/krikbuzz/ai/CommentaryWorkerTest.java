@@ -43,4 +43,20 @@ class CommentaryWorkerTest {
         verify(balls).updateCommentary("demo", 1, "A. Rao finds the boundary.");
         verify(balls, never()).updateCommentary(eq("demo"), eq(2L), anyString());
     }
+    @Test void failedBatchRemainsEligibleForTheNextAttempt() {
+        var balls=mock(BallRepository.class);
+        var llm=mock(LlmClient.class);
+        var hub=mock(LiveHub.class);
+        var budget=mock(LlmBudget.class);
+        when(hub.hasClients("demo")).thenReturn(true);
+        when(llm.available(LlmClient.Purpose.COMMENTARY)).thenReturn(true);
+        when(balls.findTop48ByMatchIdAndCommentarySourceOrderBySeqAsc("demo","template")).thenReturn(List.of(ball(1,4)));
+        when(budget.reserveCommentary(1)).thenReturn(0L,1L);
+        when(llm.complete(eq(LlmClient.Purpose.COMMENTARY),anyString(),anyString(),any()))
+                .thenReturn(Optional.empty(),Optional.of("[{\"seq\":1,\"text\":\"A. Rao finds the boundary.\"}]"));
+        var first=new CommentaryWorker(balls,llm,new CommentaryValidator(),hub,new ObjectMapper(),budget);
+        var second=new CommentaryWorker(balls,llm,new CommentaryValidator(),hub,new ObjectMapper(),budget);
+        first.process(); second.process();
+        verify(balls).updateCommentary("demo",1,"A. Rao finds the boundary.");
+    }
 }

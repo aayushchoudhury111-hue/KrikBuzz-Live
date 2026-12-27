@@ -75,7 +75,7 @@ public class InningsSummaryService {
     }
 
     /** A read-only preview or fallback from scorecard deliveries. No provider calls. */
-    public SummaryView computedHighlights(int game,int innings,List<BallEntity> deliveries) {
+    public static SummaryView computedHighlights(int game,int innings,List<BallEntity> deliveries) {
         Output result=computed(facts(deliveries,null));
         return new SummaryView(game,innings,result.summary(),result.highlights(),result.source());
     }

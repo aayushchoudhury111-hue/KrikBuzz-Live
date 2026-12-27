@@ -22,6 +22,13 @@ class LlmBudgetTest {
         assertEquals(0, budget.reserveCommentary(12));
         assertEquals(-1, budget.reserveCommentary(13));
     }
+    @Test void commentaryIntervalIsClampedAndFailedBatchesCanRetry() {
+        var budget=new LlmBudget(null,false,1000);
+        assertEquals(30_000,budget.commentaryIntervalMs());
+        assertEquals(60_000,new LlmBudget(null,false).commentaryIntervalMs());
+        assertEquals(0,budget.reserveCommentary(12));
+        assertEquals(-1,budget.reserveCommentary(12));
+    }
     @Test void respectsRetryAfterSecondsAndDateWithTenMinuteFallback() {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
         assertEquals(Duration.ofSeconds(45), ProviderChain.retryAfter("45", now));

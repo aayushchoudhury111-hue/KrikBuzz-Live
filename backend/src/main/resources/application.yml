@@ -21,6 +21,10 @@ spring:
   flyway:
     enabled: true
 app:
+  push:
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:}
   redis:
     enabled: ${APP_REDIS_ENABLED:true}
   llm:

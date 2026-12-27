@@ -6,6 +6,7 @@ import java.util.Map;
 public final class BallStateWire {
     private BallStateWire() {}
     public static void add(Map<String,Object> wire, BallEntity b) {
+        wire.put("playerOut",b.playerOut);
         if (b.nextGame == null) return; // Older deliveries have no post-ball snapshot.
         Map<String,Object> score=new LinkedHashMap<>();
         score.put("runs",b.nextRuns); score.put("wickets",b.nextWickets);

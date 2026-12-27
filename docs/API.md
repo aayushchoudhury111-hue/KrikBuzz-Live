@@ -54,6 +54,9 @@ The socket is public to read. Without `since`, it starts live at the newest sequ
 The ball timestamp is included by `match/MatchController.java` and `realtime/LiveHub.java`. `prediction_window` is emitted after delivery commit from `sim/SimulatorService.java`.
 
 Ball JSON also includes `commentarySource`, either `template` or `ai`.
+New deliveries also include `playerOut` and `stateAfter:{game,innings,striker,nonStriker,bowler,score}`.
+The score in `stateAfter` describes the next live state, including an innings
+or game transition. Older stored deliveries may omit `stateAfter`.
 Template text is available immediately. Validated AI replacements arrive
 as separate commentary events and are persisted for replay.
 
@@ -83,4 +86,16 @@ the validated highlights in order. Existing summaries are marked `computed`.
 same shape as a summary and contains 3 computed highlights from current deliveries.
 Completed innings without a stored summary also receive a computed fallback in
 `summaries` while background generation is pending or unavailable.
+
+## Optional Web Push
+
+| Method and path | Auth | Request | Response |
+| --- | --- | --- | --- |
+| `GET /api/push/config` | Public | — | `{enabled,publicKey?}` |
+| `POST /api/push/subscribe` | Fan/admin | `{endpoint,keys:{p256dh,auth}}` | `{subscribed:true}` |
+| `POST /api/push/unsubscribe` | Fan/admin | `{endpoint}` | `{subscribed:false}` |
+
+Push is disabled until VAPID keys and a subject are configured. Subscription
+endpoints must use HTTPS and a supported browser push service. A shared database
+claim prevents duplicate wicket sends across instances. Delivery is best effort.
 

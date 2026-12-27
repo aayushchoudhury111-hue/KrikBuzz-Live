@@ -91,3 +91,23 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => (await (await caches.open(SHELL)).match(url.pathname)) || fetch(request))());
   }
 });
+
+self.addEventListener('push', event => {
+  let data;
+  try { data = event.data?.json(); } catch { return; }
+  if (!data || typeof data.title !== 'string' || !Number.isSafeInteger(data.seq)) return;
+  event.waitUntil(self.registration.showNotification(data.title, {
+    body: typeof data.body === 'string' ? data.body : 'A wicket fell.',
+    icon: '/icon-192.png', tag: 'wicket-' + data.matchId + '-' + data.seq,
+    data: { url: '/' }
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
+    if (existing) return existing.focus();
+    return self.clients.openWindow('/');
+  })());
+});

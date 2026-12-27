@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { receiveBall, receiveCommentary, receiveSnapshot, type Ball, type Card, type MatchView } from './matchView';
 import { mergeChats, type Chat } from './chatView';
 import type { GameScorecard, SummaryEvent } from './scorecard';
+import { applyScorecardBalls } from './scorecardLive';
 
 function readPublicCache<T>(key: string): T | null {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : null; } catch { return null; }
@@ -21,7 +22,10 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (summary: Summ
   const last = useRef(view.card?.lastSeq ?? 0);
   const hasCard = useRef(!!view.card);
   const socket = useRef<WebSocket | null>(null);
+  const refreshing = useRef<Promise<void> | null>(null);
   const refresh = useCallback(async () => {
+    if (refreshing.current) return refreshing.current;
+    const work = async () => {
     try {
       const r = await fetch('/api/matches/demo');
       if (!r.ok) throw Error('Scoreboard unavailable');
@@ -44,9 +48,12 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (summary: Summ
       setStale(true);
       if (!hasCard.current) setError('Could not load the scoreboard. Please try again.');
     }
+    };
+    refreshing.current = work();
+    try { await refreshing.current; } finally { refreshing.current = null; }
   }, []);
   useEffect(() => {
-    let dead = false, retries = 0, timer: number | undefined, lastMessage = Date.now();
+    let dead = false, retries = 0, timer: number | undefined, lastMessage = Date.now(), connected = false;
     const connect = () => {
       if (!navigator.onLine) { setStatus('Offline'); return; }
       if (dead || socket.current?.readyState === WebSocket.OPEN || socket.current?.readyState === WebSocket.CONNECTING) return;
@@ -54,7 +61,11 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (summary: Summ
       const ws = new WebSocket(`${scheme}//${location.host}/ws?matchId=demo&since=${last.current}`);
       socket.current = ws;
       setStatus(navigator.onLine ? 'Connecting' : 'Offline');
-      ws.onopen = () => { retries = 0; lastMessage = Date.now(); setStatus('Live'); };
+      ws.onopen = () => {
+        retries = 0; lastMessage = Date.now(); setStatus('Live');
+        if (connected || !hasCard.current) void refresh();
+        connected = true;
+      };
       ws.onmessage = e => {
         try {
           lastMessage = Date.now();
@@ -65,10 +76,10 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (summary: Summ
             if (ball.seq > last.current + 1) void refresh();
             if (ball.seq === last.current + 1) last.current = ball.seq;
             setView(v => receiveBall(v, ball));
-            // Refresh the post-delivery striker and bowler from the authoritative snapshot.
-            void refresh();
+            // Legacy deliveries lack the post-ball state. Fetch once to recover it.
+            if (!ball.stateAfter) void refresh();
           } else if (message.type === 'commentary') setView(v => receiveCommentary(v, message.ballSeq, message.text, message.source ?? 'ai'));
-          else if (message.type === 'prediction_window' && message.over === 1) void refresh();
+          else if (message.type === 'prediction_window' && message.over === 1) { /* stateAfter carries the new innings */ }
           else if (message.type === 'innings_summary') onSummary(message as SummaryEvent);
           else if (message.type === 'chat' && message.message) onChat(message.message as Chat);
           else if (message.type === 'leaderboard') onLeaderboard();
@@ -82,7 +93,7 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (summary: Summ
       };
       ws.onerror = () => ws.close();
     };
-    const wake = () => { if (!dead) { void refresh(); connect(); } };
+    const wake = () => { if (!dead && document.visibilityState !== 'hidden') connect(); };
     const offline = () => { setStatus('Offline'); setStale(true); window.clearTimeout(timer); socket.current?.close(); };
     const stale = window.setInterval(() => {
       if (Date.now() - lastMessage > 45000 && socket.current?.readyState === WebSocket.OPEN) socket.current.close();
@@ -102,44 +113,37 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (summary: Summ
   return { view, status, error, refresh, stale, lastUpdated };
 }
 
-export function useScorecard(game: number | undefined, seq: number | undefined) {
+export function useScorecard(active: boolean, game: number | undefined, innings: number | undefined,
+                             feed: Ball[], connection: string) {
   const [data, setData] = useState<GameScorecard | null>(() => readPublicCache<GameScorecard>('krikbuzz-public-scorecard-v1'));
-  const dataRef = useRef(data);
-  dataRef.current = data;
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const wanted = useRef({ game, seq });
-  const running = useRef(false);
-  wanted.current = { game, seq };
   useEffect(() => {
-    if (game === undefined || running.current) return;
-    const load = async () => {
-      running.current = true;
-      const requested = wanted.current;
+    if (!active || game === undefined) return;
+    const controller = new AbortController();
+    void (async () => {
       try {
-        const r = await fetch('/api/matches/demo/scorecard');
-        if (!r.ok) throw Error(`Scorecard request failed (HTTP ${r.status}).`);
-        const result = await r.json() as GameScorecard;
-        if (result.game === wanted.current.game &&
-            !(dataRef.current?.game === result.game && dataRef.current.lastSeq > result.lastSeq)) {
-          writePublicCache('krikbuzz-public-scorecard-v1', result);
-          setData(result); setError('');
-        }
+        const response = await fetch('/api/matches/demo/scorecard', { signal: controller.signal });
+        if (!response.ok) throw Error(`Scorecard request failed (HTTP ${response.status}).`);
+        const result = await response.json() as GameScorecard;
+        if (controller.signal.aborted || result.game !== game) return;
+        writePublicCache('krikbuzz-public-scorecard-v1', result);
+        setData(old => {
+          const newer = old?.game === game && old.lastSeq > result.lastSeq ? old : result;
+          return applyScorecardBalls(newer, feed);
+        });
+        setError('');
       } catch (e) {
-        if (dataRef.current?.game !== requested.game)
-          setError(e instanceof Error ? e.message : 'Scorecard unavailable.');
-      } finally {
-        running.current = false;
-        if (wanted.current.game !== requested.game || wanted.current.seq !== requested.seq) setRetry(n => n + 1);
+        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Scorecard unavailable.');
       }
-    };
-    const timer = window.setTimeout(() => void load(), 150);
-    return () => window.clearTimeout(timer);
-  }, [game, seq, retry]);
+    })();
+    return () => controller.abort();
+    // Socket deliveries are applied below. REST is needed on entry, reconnect or innings change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, game, innings, connection === 'Live', retry]);
   useEffect(() => {
-    const online = () => setRetry(n => n + 1);
-    window.addEventListener('online', online);
-    return () => window.removeEventListener('online', online);
-  }, []);
-  return { data: data?.game === game ? data : null, error, retry: () => setRetry(n => n + 1) };
+    if (active) setData(old => old && old.game === game ? applyScorecardBalls(old, feed) : old);
+  }, [active, game, feed]);
+  return { data: active && data?.game === game ? data : null, error, retry: () => setRetry(n => n + 1) };
 }
+

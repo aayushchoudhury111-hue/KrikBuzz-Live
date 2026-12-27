@@ -43,6 +43,18 @@ class AskServiceTest {
         var answer=service.ask("demo","fan","Which batsman has contributed the most?");
         assertTrue(answer.grounded()); assertTrue(answer.answer().contains("Asha, 6"));
     }
+    @Test void onlyTiesUseEach() {
+        BallEntity a=new BallEntity(); a.innings=1; a.striker="Asha"; a.bowler="M. Khan";
+        a.runsBat=6; a.wicketType="bowled";
+        BallEntity b=new BallEntity(); b.innings=1; b.striker="Bela"; b.bowler="N. Shah";
+        b.runsBat=4;
+        when(balls.findByMatchIdAndGameOrderBySeqAsc("demo",1)).thenReturn(List.of(a,b));
+        assertEquals("Top scorer: Asha, 6.",service.ask("demo","a","Who is the top scorer?").answer());
+        assertEquals("Top wicket taker: M. Khan, 1.",service.ask("demo","b","Who has the most wickets?").answer());
+        b.runsBat=6; b.wicketType="caught";
+        assertTrue(service.ask("demo","c","Who is the top scorer?").answer().endsWith("each."));
+        assertTrue(service.ask("demo","d","Who has the most wickets?").answer().endsWith("each."));
+    }
     @Test void missingVenueIsNotInvented() {
         when(matches.findById("demo")).thenReturn(Optional.of(new MatchEntity("demo","Live","A","B","LIVE")));
         assertFalse(service.ask("demo","fan","Where is the match happening?").grounded());

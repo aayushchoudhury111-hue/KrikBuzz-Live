@@ -21,16 +21,18 @@ Open `http://localhost:8080`. Nginx routes HTTP and WebSocket requests to either
 | `JWT_SECRET` | HS256 signing secret; use at least 32 characters |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seeded admin account |
 | `SIM_INTERVAL_MS` | Delivery interval, capped at 3000 ms |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional Web Push keys and contact URI, such as a mailto URI |
 | `LLM_1_BASE_URL`, `LLM_1_KEY`, `LLM_1_MODEL` | Gemini, used for commentary and as foreground fallback |
 | `LLM_2_BASE_URL`, `LLM_2_KEY`, `LLM_2_MODEL` | Groq, used first for Ask, moderation and innings summaries |
-| `LLM_COMMENTARY_INTERVAL_MS`, `LLM_COMMENTARY_BATCH_SIZE` | Commentary interval and batch size, minimum 120000 ms and maximum 48 balls |
+| `LLM_COMMENTARY_INTERVAL_MS`, `LLM_COMMENTARY_BATCH_SIZE` | Commentary interval and batch size, default 60000 ms, minimum 30000 ms and maximum 48 balls |
 | `LLM_1_DAILY_LIMIT`, `LLM_2_DAILY_LIMIT` | Maximum HTTP attempts per UTC day per provider, default 100 each |
 | `LLM_1_FOREGROUND_RESERVE`, `LLM_2_FOREGROUND_RESERVE` | Capacity reserved for Ask and moderation, default 20 each |
 
 LLM keys may be empty. Match simulation, template commentary, keyword-based Ask, chat, and predictions do not require a provider key. Never put a real key in `.env.example` or source control.
 
 Commentary uses Gemini only, while a match client is connected, in batches of
-up to 48 balls with at least 120 seconds between attempts. Ask, moderation and
+up to 48 balls with 60 seconds between attempts by default. Unsuccessful lines
+remain in the stored template queue for a later attempt. Ask, moderation and
 innings summaries try Groq first, then Gemini. A 429 honors `Retry-After`, or uses a
 10-minute cooldown when it is absent or invalid. Commentary cooldowns are
 separate from foreground cooldowns. Redis shares cooldowns, daily counters and the
@@ -49,6 +51,18 @@ leaves the computed summary available without delaying ball delivery.
 The backend uses Spring MVC, Spring Security/JWT, JPA, Flyway, MySQL and Redis. `SimulatorService` writes a ball and updates match state in one transaction; after commit it publishes the ball and schedules commentary work. Ball sequence numbers are monotonic per match across games and resets. Reset starts a new game and preserves the ball history. `LiveHub` replays missing rows from the database, then fans out Redis events to local WebSocket clients. Redis leader election keeps only one instance running the timer.
 
 The React/Vite client consumes the scorecard, feed and WebSocket path. API paths, request/response fields, statuses and realtime message shapes are listed in [docs/API.md](docs/API.md).
+The socket includes the post-delivery state. The client updates figures from
+deliveries and fetches the detailed scorecard only when a scorecard view is open.
+
+## Optional wicket notifications
+
+Generate a VAPID P-256 key pair using a Web Push key-generation tool and set the
+three VAPID variables in Render. Keep the private key secret and stable across
+instances. With HTTPS and a supported browser, a signed-in fan can enable or
+disable alerts from Home. Leave the variables empty to disable push. Each wicket
+is claimed in the shared database before sending, so two instances cannot send
+it twice. Sends are best effort. A crash after claiming can lose an alert.
+Expired subscriptions are removed on HTTP 404 or 410 from the push service.
 
 ## Two-instance demo
 

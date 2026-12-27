@@ -6,6 +6,7 @@ import { mergeDeliveries, type SummaryEvent } from './scorecard';
 import { useMatch, useScorecard } from './useMatch';
 import { useFans } from './useFans';
 import { registerOfflineShell } from './pwa';
+import { PushOptIn } from './PushOptIn';
 import './style.css';
 
 const destinations = ['Home', 'Scorecard', 'Play', 'Chat', 'Ask'] as const;
@@ -28,7 +29,7 @@ function App() {
   const onLeaderboard = useCallback(() => { void fans.loadRanks(); }, [fans.loadRanks]);
   const { view, status, error, refresh, stale, lastUpdated } = useMatch(fans.onChat, onSummary, onLeaderboard);
   const { card, feed } = view;
-  const scorecard = useScorecard(card?.game, card?.lastSeq);
+  const scorecard = useScorecard(destination === 'Scorecard', card?.game, card?.predictionWindow.innings, feed, status);
   const summaries = new Map((scorecard.data?.summaries ?? []).map(s => [`${s.game}-${s.innings}`, s]));
   for (const s of liveSummaries) if (card && s.game >= card.game - 1 && s.game <= card.game)
     summaries.set(`${s.game}-${s.innings}`, s);
@@ -68,12 +69,13 @@ function App() {
           </nav>}
           {needsData && scorecard.error && <div className="notice" role="alert">{scorecard.error}<button onClick={scorecard.retry}>Retry</button></div>}
           {destination === 'Home' && <LivePanel compact card={card} data={scorecard.data} balls={balls} />}
-          {destination === 'Home' && scorecard.data?.liveHighlights && <InningsSummaryCards summaries={[scorecard.data.liveHighlights]} live />}
+          {destination === 'Home' && card?.liveHighlights && <InningsSummaryCards summaries={[card.liveHighlights]} live />}
+          {destination === 'Home' && <PushOptIn token={fans.token} login={() => fans.setAuthOpen(true)} />}
           {destination === 'Scorecard' && scoreView === 'Scorecard' && (!scorecard.data
             ? <Empty>{scorecard.error ? 'Scorecard details are unavailable.' : 'Loading scorecard…'}</Empty>
             : <ScorecardPanel data={scorecard.data} />)}
           {destination === 'Scorecard' && scoreView === 'Commentary' && <><InningsSummaryCards summaries={[...summaries.values()].sort((a, b) => b.game - a.game || b.innings - a.innings)} />
-            {scorecard.data?.liveHighlights && <InningsSummaryCards summaries={[scorecard.data.liveHighlights]} live />}
+            {card?.liveHighlights && <InningsSummaryCards summaries={[card.liveHighlights]} live />}
             {!card ? <Empty>Loading commentary…</Empty> : <CommentaryPanel balls={balls} />}</>}
           {destination === 'Scorecard' && scoreView === 'Overs' && (!scorecard.data && !scorecard.error
             ? <Empty>Loading overs…</Empty> : <OversPanel data={scorecard.data} />)}

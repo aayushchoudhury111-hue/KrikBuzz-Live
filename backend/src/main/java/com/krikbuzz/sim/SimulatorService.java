@@ -160,6 +160,13 @@ public class SimulatorService {
             public void afterCommit() {
                 long saveMs = (System.nanoTime() - saveStarted) / 1_000_000;
                 hub.publish(payload, saveMs);
+                if (ball.wicketType!=null) {
+                    try { worker.wicket(ball.matchId,ball.seq); }
+                    catch (org.springframework.core.task.TaskRejectedException ignored) {
+                        org.slf4j.LoggerFactory.getLogger(SimulatorService.class)
+                                .warn("Wicket push queue full for {} seq={}",ball.matchId,ball.seq);
+                    }
+                }
                 worker.process(ball.matchId, ball.seq, ball.game, ball.innings, ball.overNo,
                         overComplete || ended, ended, windowGame, windowInnings, windowOver, windowChanged);
             }
