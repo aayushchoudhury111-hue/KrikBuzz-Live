@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ballLabel, type Ball, type Card } from './matchView';
 import { ballResult, ballTone, overs, strikeRate, type GameScorecard, type Innings, type InningsSummary } from './scorecard';
 
@@ -9,6 +9,22 @@ export function MatchHeader({ card, status, account, onAccount }: { card: Card |
   const score = card?.score;
   const left = score?.target != null ? Math.max(0, score.target - score.runs) : null;
   const ballsLeft = score?.target != null ? Math.max(0, 120 - score.legalBalls) : null;
+  const latest = card?.recentBalls.filter(b => b.game === card.game && b.innings === card.predictionWindow.innings).at(-1);
+  const over = latest ? card!.recentBalls.filter(b => b.game === latest.game && b.innings === latest.innings && b.over === latest.over) : [];
+  const lastSeq = useRef<number | undefined>(latest?.seq);
+  const [moment, setMoment] = useState<'four' | 'six' | 'wicket' | null>(null);
+  useEffect(() => {
+    const previous = lastSeq.current;
+    lastSeq.current = latest?.seq;
+    if (!latest) { setMoment(null); return; }
+    if (previous === undefined || latest.seq === previous) return;
+    const kind = ballTone(latest);
+    const event = kind === 'four' || kind === 'six' || kind === 'wicket' ? kind : null;
+    setMoment(event);
+    if (!event) return;
+    const timer = window.setTimeout(() => setMoment(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [latest?.seq]); // Each delivery starts a fresh, short-lived highlight.
   return <header className="match-header">
     <div className="header-inner">
       <div className="header-top"><span className="wordmark">Krikbuzz <b>Match centre</b></span>
@@ -27,7 +43,16 @@ export function MatchHeader({ card, status, account, onAccount }: { card: Card |
           <div><dt>RRR</dt><dd>{left !== null && ballsLeft ? (left * 6 / ballsLeft).toFixed(2) : '—'}</dd></div>
         </dl>
       </div>
-      <p className="chase-line" aria-hidden={left === null}>{left !== null && ballsLeft !== null && `${left} runs needed from ${ballsLeft} balls`}</p>
+      <div className={'header-balls-strip' + (moment ? ' moment-' + moment : '')}>
+        {moment && <span className="moment-wash" key={latest?.seq} aria-hidden="true" />}
+        <div className="header-balls" aria-label={latest ? `Over ${latest.over} deliveries` : 'Over deliveries'}>
+          {over.length ? over.map(b => <BallMarker key={b.seq} ball={b} />) : <span className="strip-empty">Awaiting delivery</span>}
+        </div>
+        <span className="header-moment" aria-live="polite" key={moment ? latest?.seq : 'chase'}>
+          {moment === 'wicket' ? 'Wicket!' : moment === 'four' ? 'Four!' : moment === 'six' ? 'Six!'
+            : left !== null && ballsLeft !== null ? `Need ${left} off ${ballsLeft}` : ''}
+        </span>
+      </div>
     </div>
   </header>;
 }
