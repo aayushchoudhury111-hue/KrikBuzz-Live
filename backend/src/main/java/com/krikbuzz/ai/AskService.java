@@ -44,6 +44,10 @@ public class AskService {
   if(choice==null && (!english || !MatchQuestionResolver.mayAskForPlayerStats(question))) return unsupported();
   MatchState state=states.findById(match).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Match not found"));
   switch(choice==null?"":choice.intent()) {
+   case "TARGET": return target(state);
+   case "CURRENT_OVER": return currentOver(state);
+   case "MATCH_PROGRESS": return new Answer(target(state).answer()+" "+currentOver(state).answer(),true);
+   case "RUNS_NEEDED": return runsNeeded(state);
    case "CURRENT_BATTERS": return new Answer("At the crease: "+state.striker+" and "+state.nonStriker+".",true);
    case "CURRENT_BOWLER": return new Answer("Current bowler: "+state.bowler+".",true);
    case "WICKETS_COUNT": return new Answer("Wickets: "+state.wickets+".",true);
@@ -92,6 +96,19 @@ public class AskService {
   if(choice==null && intentAssistant!=null)choice=intentAssistant.resolve(question);
   if(choice==null) return unsupported();
   return answer(choice.intent(),choice.params(),state,data);
+ }
+ private Answer target(MatchState s) {
+  return s.target==null?new Answer("No chase target has been set in this innings.",true)
+    :new Answer("Target: "+s.target+" runs.",true);
+ }
+ private Answer currentOver(MatchState s) {
+  int completed=s.legalBalls/6, balls=s.legalBalls%6;
+  if(completed>=20)return new Answer("Innings complete: 20.0 overs bowled.",true);
+  return new Answer("Current over: "+(completed+1)+" ("+completed+"."+balls+" overs completed).",true);
+ }
+ private Answer runsNeeded(MatchState s) {
+  if(s.target==null)return target(s);
+  return new Answer("Need "+Math.max(0,s.target-s.runs)+" runs from "+Math.max(0,120-s.legalBalls)+" balls.",true);
  }
  private Answer roleAnswer(MatchEntity match,Choice choice) {
   boolean captain=choice.intent().equals("CAPTAIN");

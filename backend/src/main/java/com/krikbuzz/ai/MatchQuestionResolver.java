@@ -9,6 +9,16 @@ final class MatchQuestionResolver {
     private static final Pattern OVER = Pattern.compile(
             "(?:how many runs (?:in|from|off) (?:the )?over|(?:runs|score) (?:in|for) (?:the )?over) (?:number )?(\\d{1,2})");
     private static final String CURRENT = "(?:(?:the|current|currently|opening) )*";
+    private static boolean targetQuestion(String q) {
+        return q.matches("(?:what(?: is|'s)|whats) (?:the |current |chase )*(?:target|target score|chasing target)")
+                || q.matches("(?:the )?(?:target|target score)");
+    }
+    private static boolean overQuestion(String q) {
+        return q.matches("(?:what(?: is|'s)|whats) (?:the )?(?:current |live )?over(?: number)?")
+                || q.matches("(?:which|what) over (?:is|are) (?:it|we|they)(?: in)?")
+                || q.matches("which over is (?:being played|going on)")
+                || q.matches("(?:the )?current over");
+    }
     private MatchQuestionResolver() { }
 
     static boolean mayAskForPlayerStats(String question) {
@@ -23,6 +33,14 @@ final class MatchQuestionResolver {
                 .replaceFirst(" (?:right now|now|at the moment|currently|at present)$", "")
                 .replaceFirst(" please$", "").replace("wicket keeper", "wicketkeeper")
                 .replace("wicket-keeper", "wicketkeeper").trim();
+        String[] parts=q.split(" and ",-1);
+        if(parts.length==2 && ((targetQuestion(parts[0]) && overQuestion(parts[1]))
+                || (overQuestion(parts[0]) && targetQuestion(parts[1])))) return choice("MATCH_PROGRESS");
+        if(targetQuestion(q))return choice("TARGET");
+        if(overQuestion(q) || q.matches("how many overs (?:have been bowled|have been played|are completed|have passed)"))
+            return choice("CURRENT_OVER");
+        if(q.matches("how many runs (?:are (?:needed|required) (?:to win|to get)|to win|are left(?: to win)?)"))
+            return choice("RUNS_NEEDED");
         if (q.matches("(?:which|what) teams? (?:is|are) (?:currently )?batting (?:and|&) (?:which |what )?teams? (?:is|are) (?:currently )?bowling")
                 || q.matches("(?:who|which team) (?:is|are) (?:currently )?batting (?:and|&) (?:who|which team) (?:is|are) (?:currently )?bowling")
                 || q.matches("(?:batting and bowling teams|teams batting and bowling)")) return choice("TEAMS_IN_PLAY");

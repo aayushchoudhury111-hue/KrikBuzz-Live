@@ -14,7 +14,10 @@ class HindiQuestionsTest {
             {"score kya hai","SCORE"},
             {"सबसे ज्यादा रन किसने बनाए","TOP_SCORER"},
             {"sabse zyada wickets kisne liye","TOP_WICKET_TAKER"},
-            {"कितने विकेट गिरे हैं","WICKETS_COUNT"}
+            {"कितने विकेट गिरे हैं","WICKETS_COUNT"},
+            {"लक्ष्य कितना है","TARGET"},
+            {"ab konsa over chal raha hai","CURRENT_OVER"},
+            {"kitne run chahiye","RUNS_NEEDED"}
         };
         for(String[] pair:cases) {
             assertNotEquals(HindiQuestions.Language.ENGLISH,HindiQuestions.language(pair[0]));
@@ -28,5 +31,10 @@ class HindiQuestionsTest {
                 HindiQuestions.Language.HINDI);
         assertTrue(answer.answer().contains("37/2"));
         assertTrue(answer.answer().contains("5.0"));
+        var progress=HindiQuestions.localize(new AskService.Answer("Target: 171 runs. Current over: 15 (14.4 overs completed).",true),
+                HindiQuestions.Language.HINDI);
+        assertTrue(progress.answer().contains("171"));
+        assertTrue(progress.answer().contains("14.4"));
+        assertTrue(progress.answer().contains("मौजूदा ओवर"));
     }
 }

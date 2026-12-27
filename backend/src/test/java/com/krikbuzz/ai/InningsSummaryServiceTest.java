@@ -91,6 +91,22 @@ class InningsSummaryServiceTest {
         svc.generate("demo",1,1);
         verifyNoInteractions(balls,llm,hub);
     }
+    @Test void acceptsSummaryWithMixedCaseTeamName() {
+        var balls=mock(BallRepository.class);
+        var matches=mock(MatchRepository.class);
+        var summaries=mock(InningsSummaryRepository.class);
+        var hub=mock(LiveHub.class);
+        when(balls.findByMatchIdAndGameAndInningsOrderBySeqAsc("demo",1,1)).thenReturn(List.of(ball()));
+        when(matches.findById("demo")).thenReturn(Optional.of(new MatchEntity("demo","Live","Mumbai Meteors","Delhi Dynamos","LIVE")));
+        when(llm.available(LlmClient.Purpose.SUMMARY)).thenReturn(true);
+        when(llm.complete(eq(LlmClient.Purpose.SUMMARY),anyString(),anyString(),any(Duration.class)))
+                .thenAnswer(call->{
+                    String[] facts=json.readValue((String)call.getArgument(2),String[].class);
+                    return Optional.of(response(List.of(facts)));
+                });
+        new InningsSummaryService(balls,summaries,matches,hub,json,llm,new CommentaryValidator()).generate("demo",1,1);
+        verify(summaries).updateResult(eq("demo"),eq(1),eq(1),contains("Mumbai Meteors"),anyString(),eq("ai"));
+    }
     @Test void concurrentClaimPreventsDuplicateCall() {
         var summaries=mock(InningsSummaryRepository.class);
         var balls=mock(BallRepository.class);

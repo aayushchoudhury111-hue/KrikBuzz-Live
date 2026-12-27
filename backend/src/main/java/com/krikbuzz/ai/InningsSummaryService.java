@@ -153,7 +153,7 @@ public class InningsSummaryService {
         while(words.find())if(!WORDS.contains(words.group()))return false;
         // The score and over number must retain their cricket notation.
         if(fact.text().contains("/") && !lower.contains(fact.text().substring(fact.text().indexOf(": ")+2,
-                fact.text().indexOf(". "))))return false;
+                fact.text().indexOf(". ")).toLowerCase(Locale.ROOT)))return false;
         if(fact.text().startsWith("Highest-scoring over:") &&
                 !Pattern.compile("\\bover\\s*:?\\s*"+digits(fact.text()).getFirst()+"\\b").matcher(lower).find())return false;
         return true;

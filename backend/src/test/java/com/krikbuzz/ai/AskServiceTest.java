@@ -37,6 +37,18 @@ class AskServiceTest {
             assertFalse(answer.answer().contains("Score:"),question);
         }
     }
+    @Test void answersTargetAndCurrentOverWithoutCallingTheModelOrFetchingBalls() {
+        assertEquals("No chase target has been set in this innings.",service.ask("demo","a","What is the target?").answer());
+        state.innings=2; state.target=171; state.runs=128; state.legalBalls=88;
+        assertEquals("Target: 171 runs.",service.ask("demo","b","What's the target?").answer());
+        assertEquals("Current over: 15 (14.4 overs completed).",service.ask("demo","c","What is the current over?").answer());
+        assertEquals("Target: 171 runs. Current over: 15 (14.4 overs completed).",
+                service.ask("demo","d","What is the target and what is the current over?").answer());
+        assertEquals("Need 43 runs from 32 balls.",service.ask("demo","e","How many runs are needed to win?").answer());
+        state.legalBalls=90;
+        assertEquals("Current over: 16 (15.0 overs completed).",service.ask("demo","f","Which over are we in?").answer());
+        verifyNoInteractions(balls);
+    }
     @Test void contributionUsesStoredDeliveries() {
         BallEntity b=new BallEntity(); b.innings=1; b.striker="Asha"; b.nonStriker="Bela"; b.bowler="Chandra"; b.runsBat=6;
         when(balls.findByMatchIdAndGameOrderBySeqAsc("demo",1)).thenReturn(List.of(b));

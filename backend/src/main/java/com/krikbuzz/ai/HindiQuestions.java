@@ -25,11 +25,18 @@ final class HindiQuestions {
     }
     static boolean matchRelated(String question) {
         return any(question.toLowerCase(Locale.ROOT),"मैच","टीम","स्कोर","विकेट","रन","बल्लेबाज","गेंदबाज",
-                "match","team","score","wicket","run","batting","bowling","batsman","bowler");
+                "मैच","ओवर","लक्ष्य","टारगेट","match","team","score","wicket","run","batting","bowling","batsman","bowler","target","over");
     }
     static AskService.Choice resolve(String question) {
         String q=question.toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");
         if(prediction(q))return null;
+        boolean target=any(q,"target","टारगेट","लक्ष्य");
+        boolean over=any(q,"over","ovar","ओवर");
+        if(any(q,"chahiye","chahie","चाहिए") && any(q,"run","रन"))return choice("RUNS_NEEDED");
+        if(target&&over)return choice("MATCH_PROGRESS");
+        if(target)return choice("TARGET");
+        if(over && any(q,"konsa","konsi","kaunsa","kaunsi","kitne","kitna","chal","hua","hue","कौन","कितने","कितना","चल","हुआ","हुए"))
+            return choice("CURRENT_OVER");
         boolean team=any(q,"टीम","team","दल","kiski batting","kiski bowling");
         boolean bowl=any(q,"गेंदबाज","गेंदबाज़","गेंदबाजी","गेंदबाज़ी","गेंद डाल","बॉलिंग","bowling","bowler","genda","gendba","balling","boling","ball daal","ball dal");
         boolean bat=any(q,"बल्लेबाज","बल्लेबाज़","बल्लेबाजी","बल्लेबाज़ी","बैटिंग","बल्ला","batting","batsman","batter","balleba","batting","khel","खेल");
@@ -54,6 +61,16 @@ final class HindiQuestions {
                 ?"मेरे पास इसका जवाब देने के लिए पर्याप्त मैच जानकारी नहीं है।"
                 :"Mere paas iska jawab dene ke liye kaafi match ki jaankari nahi hai.",false);
         String s=answer.answer();
+        s=s.replace("No chase target has been set in this innings.",hi?"इस पारी में अभी लक्ष्य तय नहीं है।":"Is innings mein abhi target set nahi hua hai.")
+                .replace("Target: ",hi?"लक्ष्य: ":"Target: ")
+                .replace(" Current over: ",hi?" मौजूदा ओवर: ":" Abhi over: ")
+                .replace("Current over: ",hi?"मौजूदा ओवर: ":"Abhi over: ")
+                .replace(" overs completed)",hi?" ओवर पूरे)":" overs complete)")
+                .replace("Innings complete: 20.0 overs bowled.",hi?"पारी पूरी: 20.0 ओवर।":"Innings poori: 20.0 overs.");
+        if(answer.answer().startsWith("Target: ") && hi)s=s.replace(" runs."," रन।");
+        Matcher needed=Pattern.compile("Need (\\d+) runs from (\\d+) balls\\.").matcher(s);
+        if(needed.matches())s=hi?needed.group(2)+" गेंदों में "+needed.group(1)+" रन चाहिए।"
+                :needed.group(2)+" balls mein "+needed.group(1)+" runs chahiye.";
         String[][] labels={
             {"At the crease: ","क्रीज़ पर: ","Crease par: "},
             {"Current bowler: ","अभी गेंदबाज: ","Abhi bowler: "},
