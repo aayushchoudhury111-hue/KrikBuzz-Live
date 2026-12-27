@@ -13,7 +13,12 @@ class WordListModerationPolicyTest {
             "f**king", "f u c k", "b@stard", "bc", "I will kill you", "go die",
             "behenchod", "chutiye", "gandu", "bhosdike", "madarchod",
             "तुम चूतिया हो", "हरामी", "गांडू", "मैं तुम्हें मार दूंगा",
-            "tu chutiya hai", "main tujhe maar dunga"
+            "tu chutiya hai", "main tujhe maar dunga",
+            "stupid", "loser", "scum", "trash player", "shut up", "fucker", "dickhead", "prick", "wanker",
+            "fuuuuck", "i.d.i.o.t", "1d10t", "stup1d", "b!tch", "sh1t",
+            "m@darchod", "bhenchod", "mc", "gaand", "lodu", "lawde", "kamina", "kutta", "saala", "bsdk",
+            "मादरचोद", "बहनचोद", "भोसड़ीके", "कमीना", "कुत्ते", "रंडी",
+            "kill yourself", "I will find you", "tujhe maar dunga"
     })
     void blocksAbuseAndThreats(String text) {
         assertTrue(policy.blocked(text),text);

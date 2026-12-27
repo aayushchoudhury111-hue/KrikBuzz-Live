@@ -12,11 +12,12 @@ public class WordListModerationPolicy implements ModerationPolicy {
     private static final String WORD = "[\\p{L}\\p{M}\\p{N}]";
     private static final String SEPARATOR = "[\\s*._#-]*";
     private static final List<String> ROOTS = List.of(
-            "idiot", "moron", "bastard", "asshole", "fuck", "fck", "fuk", "shit",
-            "bullshit", "motherfuck", "dumbfuck", "bitch", "cunt", "rape",
+            "idiot", "stupid", "moron", "loser", "scum", "bastard", "asshole", "fuck", "fck", "fuk", "shit",
+            "bullshit", "motherfuck", "dumbfuck", "bitch", "dickhead", "prick", "wanker", "cunt", "rape",
             "chutiya", "chutiye", "chutia", "chutiyaa", "madarchod", "behenchod",
             "bhenchod", "bahenchod", "gandu", "gaand", "bhosdike", "bhosdi",
-            "bhosadike", "randi", "harami", "haramkhor");
+            "bhosadike", "randi", "harami", "haramkhor", "gaand", "lodu", "lawde",
+            "kamina", "kutta", "saala", "bsdk");
     private static final String SUFFIX =
             "(?:s|es|ed|ing|in|er(?:s)?|ers|y|iya|iye|iyan|iyon)?";
     private static final Pattern ABUSE = Pattern.compile(
@@ -24,15 +25,17 @@ public class WordListModerationPolicy implements ModerationPolicy {
                     .collect(Collectors.joining("|")) + ")" + SUFFIX + "(?!"+WORD+")",
             Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern SHORT = Pattern.compile(
-            "(?<!"+WORD+")(?:bc|f[*#]+k(?:ing|ed|ers?|s)?)(?!"+WORD+")");
+            "(?<!"+WORD+")(?:bc|mc|f[*#]+k(?:ing|ed|ers?|s)?)(?!"+WORD+")");
+    private static final Pattern PHRASES = Pattern.compile(
+            "(?<!"+WORD+")(?:trash player(?:s)?|shut (?:the fuck )?up)(?!"+WORD+")");
     private static final Pattern HINDI = Pattern.compile(
             "(?<!"+WORD+")(?:चूति(?:या|ये|यों)|चुति(?:या|ये|यों)|मादरचोद|मादरचोदों|"
             +"बहनचोद|भेंचोद|भेनचोद|गांडू|गाण्डू|गांड|भोसड़ीके|भोसडीके|भोसड़ी|"
-            +"रंडी|हरामी|हरामखोर|कुत्ते|कुत्ता)(?!"+WORD+")");
+            +"रंडी|हरामी|हरामखोर|कमीना|कुत्ते|कुत्ता)(?!"+WORD+")");
     private static final Pattern THREAT = Pattern.compile(
             "(?<!"+WORD+")(?:i(?: will|'ll| am going to| gonna| am gonna) (?:kill|murder|hurt) you"
-            +"|go (?:and )?die|kill yourself|i'll find you and (?:kill|hurt) you"
-            +"|(?:main|mai) (?:tujhe|tumhe|tumko|tujhko) (?:maar|mar) (?:dunga|doonga|dungi)"
+            +"|go (?:and )?die|kill yourself|i (?:will|shall) find you|i'll find you"
+            +"|(?:(?:main|mai) )?(?:tujhe|tumhe|tumko|tujhko) (?:maar|mar) (?:dunga|doonga|dungi)"
             +"|(?:तुझे|तुम्हें|तुमको) (?:मार दूँगा|मार दूंगा|मार डालूँगा)"
             +")(?!"+WORD+")");
 
@@ -47,10 +50,14 @@ public class WordListModerationPolicy implements ModerationPolicy {
                 .toLowerCase(Locale.ROOT).replace('\u2019', '\'')
                 .replaceAll("[\\p{Cf}]", "")
                 .replace('@','a').replace('$','s')
+                .replaceAll("(?<=\\p{L})!(?=\\p{L})", "i")
                 .replace('0','o').replace('1','i').replace('3','e')
                 .replace('4','a').replace('5','s').replace('7','t')
+                .replaceAll("(\\p{L})\\1{2,}", "$1")
                 .replaceAll("\\s+", " ");
+        // The athlete's name is ordinary conversation, even when preceded by MC.
+        normalized=normalized.replaceAll("(?<!"+WORD+")mc mary kom(?!"+WORD+")", "mary kom");
         return ABUSE.matcher(normalized).find() || SHORT.matcher(normalized).find()
-                || HINDI.matcher(normalized).find() || THREAT.matcher(normalized).find();
+                || PHRASES.matcher(normalized).find() || HINDI.matcher(normalized).find() || THREAT.matcher(normalized).find();
     }
 }
