@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { ballLabel, type Ball, type Card } from './matchView';
-import { ballResult, ballTone, overs, strikeRate, type GameScorecard, type Innings } from './scorecard';
+import { ballResult, ballTone, overs, strikeRate, type GameScorecard, type Innings, type InningsSummary } from './scorecard';
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty-state" role="status">{children}</p>;
@@ -137,6 +137,14 @@ function CommentaryRow({ ball: b }: { ball: Ball }) {
     <div><strong>{b.wicket ? 'Wicket' : b.runsBat === 6 ? 'Six' : b.runsBat === 4 ? 'Four' : `${ballResult(b)} runs`}</strong>
       <span className="commentary-source">{b.commentarySource === 'ai' ? 'AI commentary' : 'Template'}</span>
       <p title={b.commentary || `${b.bowler} to ${b.striker}`}>{b.commentary || `${b.bowler} to ${b.striker}`}</p></div></article>;
+}
+export function InningsSummaryCards({ summaries }: { summaries: InningsSummary[] }) {
+  return <>{summaries.map(s => <aside className="summary" key={`${s.game}-${s.innings}`}>
+    <h3>Innings {s.innings} summary · Game {s.game}</h3>
+    <p>{s.summary}</p>
+    <ol>{s.highlights.map((line, i) => <li key={i}>{line}</li>)}</ol>
+    <p>{s.source === 'ai' ? 'AI-written' : s.source === 'mixed' ? 'AI-assisted and computed' : 'Computed'}</p>
+  </aside>)}</>;
 }
 export function CommentaryPanel({ balls }: { balls: Ball[] }) {
   const [filter, setFilter] = useState<'All' | 'Wickets' | 'Boundaries'>('All');

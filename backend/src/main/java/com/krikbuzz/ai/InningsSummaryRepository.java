@@ -5,6 +5,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 public interface InningsSummaryRepository extends JpaRepository<InningsSummary,InningsSummaryKey>{
     List<InningsSummary> findByMatchIdAndGameOrderByInningsAsc(String matchId,int game);
+    List<InningsSummary> findByMatchIdAndGameBetweenOrderByGameDescInningsAsc(String matchId,int first,int last);
     @Modifying @Transactional
     @Query(value="INSERT INTO innings_summaries (match_id,game,innings,text,highlights,summary_source) VALUES (:match,:game,:innings,:text,:highlights,'computed')",nativeQuery=true)
     int claim(@Param("match") String match,@Param("game") int game,@Param("innings") int innings,

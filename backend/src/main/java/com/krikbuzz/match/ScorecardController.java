@@ -1,6 +1,7 @@
 package com.krikbuzz.match;
 
 import java.util.*;
+import com.krikbuzz.ai.InningsSummaryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -13,10 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class ScorecardController {
     private static final Logger LOG = LoggerFactory.getLogger(ScorecardController.class);
     private final JdbcTemplate jdbc;
-    public ScorecardController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final InningsSummaryService summaries;
+    public ScorecardController(JdbcTemplate jdbc,InningsSummaryService summaries) { this.jdbc = jdbc; this.summaries=summaries; }
     private record Snapshot(int game, long lastSeq) { }
     public record Scorecard(int game, long lastSeq, List<GameScorecard.Innings> innings,
-                            List<Map<String,Object>> balls) { }
+                            List<Map<String,Object>> balls,List<InningsSummaryService.SummaryView> summaries) { }
     @GetMapping("/{id}/scorecard")
     public Scorecard scorecard(@PathVariable("id") String id) {
         try {
@@ -61,6 +63,6 @@ public class ScorecardController {
         for (BallEntity ball : deliveries) grouped.computeIfAbsent(ball.innings, n -> new ArrayList<>()).add(ball);
         return new Scorecard(state.game, state.lastSeq,
                 grouped.entrySet().stream().map(e -> GameScorecard.innings(e.getKey(), e.getValue())).toList(),
-                deliveries.stream().map(MatchController::wire).toList());
+                deliveries.stream().map(MatchController::wire).toList(),summaries.stored(id,state.game));
     }
 }

@@ -1,8 +1,8 @@
 import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AuthDialog, FanPanel } from './FanPanels';
-import { CommentaryPanel, Empty, LivePanel, MatchHeader, MatchInfo, OversPanel, ScorecardPanel } from './MatchPanels';
-import { mergeDeliveries } from './scorecard';
+import { CommentaryPanel, Empty, InningsSummaryCards, LivePanel, MatchHeader, MatchInfo, OversPanel, ScorecardPanel } from './MatchPanels';
+import { mergeDeliveries, type SummaryEvent } from './scorecard';
 import { useMatch, useScorecard } from './useMatch';
 import { useFans } from './useFans';
 import { registerOfflineShell } from './pwa';
@@ -20,11 +20,18 @@ function App() {
   const [destination, setDestination] = useState<Destination>('Home');
   const [scoreView, setScoreView] = useState<ScoreView>('Scorecard');
   const [playView, setPlayView] = useState<PlayView>('Predict');
-  const [summary, setSummary] = useState('');
+  const [liveSummaries, setLiveSummaries] = useState<SummaryEvent[]>([]);
+  const onSummary = useCallback((event: SummaryEvent) => {
+    if (!Number.isInteger(event.game) || !Number.isInteger(event.innings)) return;
+    setLiveSummaries(old => [...old.filter(s => s.game !== event.game || s.innings !== event.innings), event].slice(-8));
+  }, []);
   const onLeaderboard = useCallback(() => { void fans.loadRanks(); }, [fans.loadRanks]);
-  const { view, status, error, refresh, stale, lastUpdated } = useMatch(fans.onChat, setSummary, onLeaderboard);
+  const { view, status, error, refresh, stale, lastUpdated } = useMatch(fans.onChat, onSummary, onLeaderboard);
   const { card, feed } = view;
   const scorecard = useScorecard(card?.game, card?.lastSeq);
+  const summaries = new Map((scorecard.data?.summaries ?? []).map(s => [`${s.game}-${s.innings}`, s]));
+  for (const s of liveSummaries) if (card && s.game >= card.game - 1 && s.game <= card.game)
+    summaries.set(`${s.game}-${s.innings}`, s);
   const balls = useMemo(() => mergeDeliveries(scorecard.data?.balls ?? [], feed, card?.game),
     [scorecard.data, feed, card?.game]);
   useEffect(() => {
@@ -64,7 +71,7 @@ function App() {
           {destination === 'Scorecard' && scoreView === 'Scorecard' && (!scorecard.data
             ? <Empty>{scorecard.error ? 'Scorecard details are unavailable.' : 'Loading scorecard…'}</Empty>
             : <ScorecardPanel data={scorecard.data} />)}
-          {destination === 'Scorecard' && scoreView === 'Commentary' && <>{summary && <aside className="summary"><h3>Innings summary</h3><p>{summary}</p></aside>}
+          {destination === 'Scorecard' && scoreView === 'Commentary' && <><InningsSummaryCards summaries={[...summaries.values()].sort((a, b) => b.game - a.game || b.innings - a.innings)} />
             {!card ? <Empty>Loading commentary…</Empty> : <CommentaryPanel balls={balls} />}</>}
           {destination === 'Scorecard' && scoreView === 'Overs' && (!scorecard.data && !scorecard.error
             ? <Empty>Loading overs…</Empty> : <OversPanel data={scorecard.data} />)}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { receiveBall, receiveCommentary, receiveSnapshot, type Ball, type Card, type MatchView } from './matchView';
 import { mergeChats, type Chat } from './chatView';
-import type { GameScorecard } from './scorecard';
+import type { GameScorecard, SummaryEvent } from './scorecard';
 
 function readPublicCache<T>(key: string): T | null {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : null; } catch { return null; }
@@ -9,7 +9,7 @@ function readPublicCache<T>(key: string): T | null {
 function writePublicCache(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }
 }
-export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string) => void, onLeaderboard: () => void) {
+export function useMatch(onChat: (chat: Chat) => void, onSummary: (summary: SummaryEvent) => void, onLeaderboard: () => void) {
   const [view, setView] = useState<MatchView>(() => {
     const card = readPublicCache<Card>('krikbuzz-public-card-v1');
     return card ? receiveSnapshot({ card: null, feed: [], pending: [] }, card) : { card: null, feed: [], pending: [] };
@@ -69,7 +69,7 @@ export function useMatch(onChat: (chat: Chat) => void, onSummary: (text: string)
             void refresh();
           } else if (message.type === 'commentary') setView(v => receiveCommentary(v, message.ballSeq, message.text, message.source ?? 'ai'));
           else if (message.type === 'prediction_window' && message.over === 1) void refresh();
-          else if (message.type === 'innings_summary') onSummary(message.text);
+          else if (message.type === 'innings_summary') onSummary(message as SummaryEvent);
           else if (message.type === 'chat' && message.message) onChat(message.message as Chat);
           else if (message.type === 'leaderboard') onLeaderboard();
         } catch { /* Ignore malformed messages and continue the connection. */ }

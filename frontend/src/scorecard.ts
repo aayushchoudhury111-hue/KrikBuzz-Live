@@ -7,7 +7,9 @@ export type Partnership = { first: string | null; second: string | null; runs: n
 export type Over = { number: number; runs: number; wickets: number; legalBalls: number; endScore: number; endWickets: number; complete: boolean };
 export type Innings = { number: number; runs: number; wickets: number; legalBalls: number; extras: Record<string, number>;
   batting: Batting[]; bowling: Bowling[]; fall: Fall[]; partnerships: Partnership[]; overs: Over[] };
-export type GameScorecard = { game: number; lastSeq: number; innings: Innings[]; balls: Ball[] };
+export type InningsSummary = { game: number; innings: number; summary: string; highlights: string[]; source: string };
+export type SummaryEvent = InningsSummary & { text: string; type: 'innings_summary' };
+export type GameScorecard = { game: number; lastSeq: number; innings: Innings[]; balls: Ball[]; summaries?: InningsSummary[] };
 
 export const overs = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 export const strikeRate = (runs: number, balls: number) => balls ? (runs * 100 / balls).toFixed(1) : '—';

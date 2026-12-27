@@ -48,7 +48,7 @@ The socket is public to read. Without `since`, it starts live at the newest sequ
 | `chat` | `{type:"chat",message}` | No `seq` |
 | `prediction_window` | `{type,game,innings,over,open}` | No `seq` |
 | `leaderboard` | `{type,leaderboard}` | No `seq` |
-| `innings_summary` | `{type,game,innings,text,highlights}` | No `seq` |
+| `innings_summary` | `{type,game,innings,text,highlights,summary,source}` | No `seq` |
 | `ping` | `{type:"ping"}` | No `seq` |
 
 The ball timestamp is included by `match/MatchController.java` and `realtime/LiveHub.java`. `prediction_window` is emitted after delivery commit from `sim/SimulatorService.java`.
@@ -59,7 +59,7 @@ as separate commentary events and are persisted for replay.
 
 ## GET /api/matches/{id}/scorecard
 
-Returns the current game as `{game,lastSeq,innings,balls}`. Unknown matches return 404.
+Returns the current game as `{game,lastSeq,innings,balls,summaries}`. Unknown matches return 404.
 The `balls` array uses the ball JSON above, ordered by sequence. Each innings contains
 `number,runs,wickets,legalBalls,extras,batting,bowling,fall,partnerships,overs`.
 Batting rows contain `name,runs,balls,fours,sixes,dismissal,bowler`. Bowling rows
@@ -70,4 +70,13 @@ contain `name,overs,maidens,runs,wickets,economy`. Fall rows contain
 Figures are calculated from stored deliveries. Extras are grouped by recorded type.
 Unrecorded dismissal details remain null. The data does not establish a playing XI
 or yet-to-bat list.
+
+`summaries` contains stored summaries for the current and preceding game, ordered
+by descending game and ascending innings. Each entry contains
+`{game,innings,summary,highlights,source}`. `highlights` contains 3 strings for a
+completed innings. `source` is `ai`, `computed`, or `mixed`. The WebSocket event
+also retains `text` as an alias of `summary`. The server computes the facts from
+stored deliveries, validates each model highlight against its own facts, and
+uses computed text when validation or the provider fails. The summary must match
+the validated highlights in order. Existing summaries are marked `computed`.
 

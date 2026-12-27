@@ -38,6 +38,11 @@ commentary interval across instances. If Redis is unavailable, LLM requests
 are skipped in shared mode. Set limits to match your provider plan. Innings
 summaries validate model output against recorded names and figures and fall back
 to deterministic highlights when unavailable or invalid.
+An innings completion claims one stored summary per match, game and innings
+before requesting an LLM response in the background. Each of the three highlights
+is checked against its own computed fact. The Commentary view shows the stored
+summary and its source, including for fans who join later. A provider failure
+leaves the computed summary available without delaying ball delivery.
 
 ## Architecture
 
