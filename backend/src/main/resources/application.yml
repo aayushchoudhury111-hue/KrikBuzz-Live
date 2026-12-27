@@ -24,6 +24,9 @@ app:
   redis:
     enabled: ${APP_REDIS_ENABLED:true}
   llm:
+    commentary:
+      interval-ms: ${LLM_COMMENTARY_INTERVAL_MS:120000}
+      batch-size: ${LLM_COMMENTARY_BATCH_SIZE:48}
     provider-1:
       base-url: ${LLM_1_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai/}
       key: ${LLM_1_KEY:}

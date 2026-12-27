@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LlmBudget {
     private static final Logger LOG = LoggerFactory.getLogger(LlmBudget.class);
-    private static final long INTERVAL_MS = 30_000;
+    private static final long MIN_INTERVAL_MS = 120_000;
     private static final String FOREGROUND = "krikbuzz:{llm}:foreground";
     private static final String COMMENTARY = "krikbuzz:{llm}:commentary:interval";
     private static final String WATERMARK = "krikbuzz:{llm}:commentary:seq";
@@ -30,7 +31,7 @@ public class LlmBudget {
             "if redis.call('ZCARD',KEYS[1])>0 then return 0 end; " +
             "local previous=tonumber(redis.call('GET',KEYS[3]) or '0'); " +
             "if tonumber(ARGV[1])<=previous then return 0 end; " +
-            "if redis.call('SET',KEYS[2],'1','NX','PX',30000) then " +
+            "if redis.call('SET',KEYS[2],'1','NX','PX',ARGV[2]) then " +
             "redis.call('SET',KEYS[3],ARGV[1]); return previous+1 end; return 0");
     private static final DefaultRedisScript<Long> EXTEND = script(
             "local ttl=redis.call('PTTL',KEYS[1]); if ttl<tonumber(ARGV[1]) then " +
@@ -43,6 +44,7 @@ public class LlmBudget {
             "redis.call('HSET',KEYS[1],'day',day,'count',n+1); redis.call('EXPIRE',KEYS[1],172800); return 1");
     private final StringRedisTemplate redis;
     private final boolean shared;
+    private final long intervalMs;
     private final AtomicInteger foreground = new AtomicInteger();
     private final ConcurrentHashMap<String, Long> localCooldowns = new ConcurrentHashMap<>();
     private final java.util.Map<String, long[]> localUsage = new java.util.HashMap<>();
@@ -50,8 +52,15 @@ public class LlmBudget {
     private long lastCommentarySeq;
 
     public LlmBudget(StringRedisTemplate redis, @Value("${app.redis.enabled:true}") boolean shared) {
-        this.redis = redis; this.shared = shared;
+        this(redis, shared, MIN_INTERVAL_MS);
     }
+    @Autowired
+    public LlmBudget(StringRedisTemplate redis, @Value("${app.redis.enabled:true}") boolean shared,
+            @Value("${app.llm.commentary.interval-ms:120000}") long intervalMs) {
+        this.redis = redis; this.shared = shared;
+        this.intervalMs = Math.max(MIN_INTERVAL_MS, intervalMs);
+    }
+    public long commentaryIntervalMs() { return intervalMs; }
     private static DefaultRedisScript<Long> script(String text) {
         return new DefaultRedisScript<>(text, Long.class);
     }
@@ -91,7 +100,8 @@ public class LlmBudget {
         if (foregroundActive()) return -1;
         if (shared) {
             try {
-                Long result = redis.execute(GATE, List.of(FOREGROUND, COMMENTARY, WATERMARK), Long.toString(seq));
+                Long result = redis.execute(GATE, List.of(FOREGROUND, COMMENTARY, WATERMARK),
+                        Long.toString(seq), Long.toString(intervalMs));
                 return result == null || result == 0 ? -1 : result - 1;
             }
             catch (RuntimeException e) {
@@ -103,7 +113,7 @@ public class LlmBudget {
         if (now < nextCommentary || seq <= lastCommentarySeq) return -1;
         long previous = lastCommentarySeq;
         lastCommentarySeq = seq;
-        nextCommentary = now + INTERVAL_MS;
+        nextCommentary = now + intervalMs;
         return previous;
     }
     public void coolDown(String provider, Duration duration) {

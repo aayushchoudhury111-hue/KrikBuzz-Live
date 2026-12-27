@@ -11,6 +11,7 @@ public interface BallRepository extends JpaRepository<BallEntity,BallKey> {
  List<BallEntity> findByMatchIdAndSeqInOrderBySeqAsc(String matchId,Collection<Long> seqs);
  List<BallEntity> findTop20ByMatchIdOrderBySeqDesc(String matchId);
  List<BallEntity> findTop12ByMatchIdOrderBySeqDesc(String matchId);
+ List<BallEntity> findTop48ByMatchIdOrderBySeqDesc(String matchId);
  List<BallEntity> findTop6ByCommentarySourceOrderBySeqAsc(String source);
  BallEntity findTopByMatchIdOrderBySeqDesc(String matchId);
  BallEntity findTopByMatchIdAndGameAndInningsOrderBySeqDesc(String matchId,int game,int innings);

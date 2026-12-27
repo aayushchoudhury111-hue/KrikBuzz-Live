@@ -32,11 +32,24 @@ public class ProviderChain implements LlmClient {
         this.providers = List.of(new Provider(b1, k1, m1, "Gemini", limit1, reserve1),
                 new Provider(b2, k2, m2, "Groq", limit2, reserve2));
     }
-    private boolean eligible(Provider p) { return p.configured() && !budget.coolingDown(p.name); }
-    @Override public boolean available() { return providers.stream().anyMatch(this::eligible); }
+    private List<Provider> route(Purpose purpose) {
+        return purpose == Purpose.COMMENTARY ? List.of(providers.getFirst())
+                : List.of(providers.get(1), providers.getFirst());
+    }
+    private String cooldownKey(Provider p, Purpose purpose) {
+        return purpose == Purpose.COMMENTARY ? p.name + ":commentary" : p.name;
+    }
+    private boolean eligible(Provider p, Purpose purpose) {
+        return p.configured() && !budget.coolingDown(cooldownKey(p, purpose))
+                && (purpose != Purpose.COMMENTARY || !budget.coolingDown(p.name));
+    }
+    @Override public boolean available() { return available(Purpose.FOREGROUND); }
+    @Override public boolean available(Purpose purpose) {
+        return route(purpose).stream().anyMatch(p -> eligible(p, purpose));
+    }
 
     @Override public Optional<String> complete(String system, String user, Duration timeout) {
-        return complete(Purpose.FOREGROUND, system, user, timeout);
+        return complete(Purpose.ASK, system, user, timeout);
     }
     @Override public Optional<String> complete(Purpose purpose, String system, String user, Duration timeout) {
         if (purpose == Purpose.COMMENTARY) return request(purpose, system, user, timeout);
@@ -46,16 +59,21 @@ public class ProviderChain implements LlmClient {
     }
     private Optional<String> request(Purpose purpose, String system, String user, Duration timeout) {
         long deadline = System.nanoTime() + timeout.toNanos();
-        for (int i = 0; i < providers.size(); i++) {
-            Provider p = providers.get(i);
+        List<Provider> route = route(purpose);
+        for (int i = 0; i < route.size(); i++) {
+            Provider p = route.get(i);
             long left = deadline - System.nanoTime();
             if (left <= 0 || (purpose == Purpose.COMMENTARY && budget.foregroundActive())) break;
-            if (!eligible(p)) continue;
+            if (!eligible(p, purpose)) {
+                LOG.info("LLM {} skipped ({}, {})", p.name, purpose, p.configured() ? "cooldown" : "not configured");
+                continue;
+            }
             int remaining = 0;
-            for (int j = i; j < providers.size(); j++) if (eligible(providers.get(j))) remaining++;
+            for (int j = i; j < route.size(); j++) if (eligible(route.get(j), purpose)) remaining++;
             try {
+                LOG.info("LLM {} attempt ({})", p.name, purpose);
                 String body = json.writeValueAsString(Map.of("model", p.model, "temperature", 0.1,
-                        "max_tokens", purpose == Purpose.COMMENTARY ? 1800 : 600,
+                        "max_tokens", purpose == Purpose.COMMENTARY ? 4096 : 600,
                         "messages", List.of(Map.of("role", "system", "content", system),
                                 Map.of("role", "user", "content", user))));
                 String endpoint = p.base.endsWith("/") ? p.base + "chat/completions" : p.base + "/chat/completions";
@@ -65,13 +83,13 @@ public class ProviderChain implements LlmClient {
                         .POST(HttpRequest.BodyPublishers.ofString(body)).build();
                 if (purpose == Purpose.COMMENTARY && budget.foregroundActive()) return Optional.empty();
                 if (!budget.trySpend(p.name, purpose == Purpose.COMMENTARY, p.dailyLimit, p.reserve)) {
-                    LOG.debug("LLM {} daily budget unavailable ({})", p.name, purpose);
+                    LOG.info("LLM {} skipped: daily budget unavailable ({})", p.name, purpose);
                     continue;
                 }
                 var response = http.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 429) {
                     Duration wait = retryAfter(response.headers().firstValue("Retry-After").orElse(null), Instant.now());
-                    budget.coolDown(p.name, wait);
+                    budget.coolDown(cooldownKey(p, purpose), wait);
                     LOG.warn("LLM {} returned 429, cooling down for {} seconds ({})", p.name, wait.toSeconds(), purpose);
                 } else if (response.statusCode() < 200 || response.statusCode() >= 300) {
                     LOG.warn("LLM {} returned HTTP {} ({})", p.name, response.statusCode(), purpose);
@@ -91,9 +109,9 @@ public class ProviderChain implements LlmClient {
             } catch (Exception e) {
                 // Provider bodies and exception messages may contain credentials.
                 LOG.warn("LLM {} failed ({}, {})", p.name, purpose, e.getClass().getSimpleName());
-                budget.coolDown(p.name, Duration.ofSeconds(15));
+                budget.coolDown(cooldownKey(p, purpose), Duration.ofSeconds(15));
             }
-            // The worker reserves one 30-second slot per HTTP attempt. Foreground calls can fail over immediately.
+            // Commentary never falls back to the foreground provider.
             if (purpose == Purpose.COMMENTARY) return Optional.empty();
         }
         return Optional.empty();

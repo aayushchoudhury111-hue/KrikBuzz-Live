@@ -21,21 +21,23 @@ Open `http://localhost:8080`. Nginx routes HTTP and WebSocket requests to either
 | `JWT_SECRET` | HS256 signing secret; use at least 32 characters |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seeded admin account |
 | `SIM_INTERVAL_MS` | Delivery interval, capped at 3000 ms |
-| `LLM_1_BASE_URL`, `LLM_1_KEY`, `LLM_1_MODEL` | Primary OpenAI-compatible provider |
-| `LLM_2_BASE_URL`, `LLM_2_KEY`, `LLM_2_MODEL` | Fallback OpenAI-compatible provider |
+| `LLM_1_BASE_URL`, `LLM_1_KEY`, `LLM_1_MODEL` | Gemini, used for commentary and as foreground fallback |
+| `LLM_2_BASE_URL`, `LLM_2_KEY`, `LLM_2_MODEL` | Groq, used first for Ask, moderation and innings summaries |
+| `LLM_COMMENTARY_INTERVAL_MS`, `LLM_COMMENTARY_BATCH_SIZE` | Commentary interval and batch size, minimum 120000 ms and maximum 48 balls |
 | `LLM_1_DAILY_LIMIT`, `LLM_2_DAILY_LIMIT` | Maximum HTTP attempts per UTC day per provider, default 100 each |
 | `LLM_1_FOREGROUND_RESERVE`, `LLM_2_FOREGROUND_RESERVE` | Capacity reserved for Ask and moderation, default 20 each |
 
 LLM keys may be empty. Match simulation, template commentary, keyword-based Ask, chat, and predictions do not require a provider key. Never put a real key in `.env.example` or source control.
 
-Gemini is tried before Groq. Commentary runs only with a connected match client,
-in batches of up to 12 balls, with at least 30 seconds between attempts.
-Ask and moderation take priority. A 429 honors `Retry-After`, or uses a
-10-minute cooldown when it is absent or invalid. The next commentary attempt
-can use the other provider. Redis shares cooldowns, daily counters and the
+Commentary uses Gemini only, while a match client is connected, in batches of
+up to 48 balls with at least 120 seconds between attempts. Ask, moderation and
+innings summaries try Groq first, then Gemini. A 429 honors `Retry-After`, or uses a
+10-minute cooldown when it is absent or invalid. Commentary cooldowns are
+separate from foreground cooldowns. Redis shares cooldowns, daily counters and the
 commentary interval across instances. If Redis is unavailable, LLM requests
 are skipped in shared mode. Set limits to match your provider plan. Innings
-summaries use deterministic figures to conserve requests.
+summaries validate model output against recorded names and figures and fall back
+to deterministic highlights when unavailable or invalid.
 
 ## Architecture
 

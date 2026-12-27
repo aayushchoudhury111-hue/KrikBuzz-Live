@@ -31,11 +31,11 @@ class CommentaryWorkerTest {
         var llm = mock(LlmClient.class);
         var hub = mock(LiveHub.class);
         when(hub.hasClients("demo")).thenReturn(true);
-        when(llm.available()).thenReturn(true);
-        when(balls.findTop12ByMatchIdOrderBySeqDesc("demo")).thenReturn(List.of(ball(2, 0), ball(1, 4)));
+        when(llm.available(LlmClient.Purpose.COMMENTARY)).thenReturn(true);
+        when(balls.findTop48ByMatchIdOrderBySeqDesc("demo")).thenReturn(List.of(ball(2, 0), ball(1, 4)));
         when(llm.complete(eq(LlmClient.Purpose.COMMENTARY), anyString(), anyString(), any()))
-                .thenReturn(Optional.of("[{\"seq\":1,\"text\":\"A. Rao finds the boundary.\"}," +
-                        "{\"seq\":2,\"text\":\"A. Rao hits six.\"}]"));
+                .thenReturn(Optional.of("Here are the lines:\n```json\n[{\"seq\":1,\"text\":\"A. Rao finds the boundary.\"}," +
+                        "{\"seq\":2,\"text\":\"A. Rao hits six.\"}]\n```\nDone."));
         when(balls.updateCommentary("demo", 1, "A. Rao finds the boundary.")).thenReturn(1);
         var worker = new CommentaryWorker(balls, llm, new CommentaryValidator(), hub,
                 new ObjectMapper(), new LlmBudget(null, false));
