@@ -32,6 +32,7 @@ services:
       LLM_1_BASE_URL: ${LLM_1_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
       LLM_COMMENTARY_INTERVAL_MS: ${LLM_COMMENTARY_INTERVAL_MS:-60000}
       LLM_COMMENTARY_BATCH_SIZE: ${LLM_COMMENTARY_BATCH_SIZE:-48}
+      LLM_COMMENTARY_DAILY_LIMIT: ${LLM_COMMENTARY_DAILY_LIMIT:-60}
       LLM_1_KEY: ${LLM_1_KEY:-}
       LLM_1_MODEL: ${LLM_1_MODEL:-gemini-3.1-flash-lite}
       LLM_1_DAILY_LIMIT: ${LLM_1_DAILY_LIMIT:-100}

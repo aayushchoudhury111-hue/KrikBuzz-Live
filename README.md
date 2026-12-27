@@ -24,15 +24,19 @@ Open `http://localhost:8080`. Nginx routes HTTP and WebSocket requests to either
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional Web Push keys and contact URI, such as a mailto URI |
 | `LLM_1_BASE_URL`, `LLM_1_KEY`, `LLM_1_MODEL` | Gemini, used for commentary and as foreground fallback |
 | `LLM_2_BASE_URL`, `LLM_2_KEY`, `LLM_2_MODEL` | Groq, used first for Ask, moderation and innings summaries |
-| `LLM_COMMENTARY_INTERVAL_MS`, `LLM_COMMENTARY_BATCH_SIZE` | Commentary interval and batch size, default 60000 ms, minimum 30000 ms and maximum 48 balls |
+| `LLM_COMMENTARY_INTERVAL_MS`, `LLM_COMMENTARY_BATCH_SIZE`, `LLM_COMMENTARY_DAILY_LIMIT` | Minimum interval, batch size and daily call cap. Defaults are 60000 ms, 48 balls and 60 calls |
 | `LLM_1_DAILY_LIMIT`, `LLM_2_DAILY_LIMIT` | Maximum HTTP attempts per UTC day per provider, default 100 each |
 | `LLM_1_FOREGROUND_RESERVE`, `LLM_2_FOREGROUND_RESERVE` | Capacity reserved for Ask and moderation, default 20 each |
 
 LLM keys may be empty. Match simulation, template commentary, keyword-based Ask, chat, and predictions do not require a provider key. Never put a real key in `.env.example` or source control.
 
 Commentary uses Gemini only, while a match client is connected, in batches of
-up to 48 balls with 60 seconds between attempts by default. Unsuccessful lines
-remain in the stored template queue for a later attempt. Ask, moderation and
+up to 48 recent balls. The effective interval is at least one UTC day divided
+by the smaller of the commentary cap and the provider limit minus its reserve.
+At the defaults this is 24 minutes. Older unconverted balls retain their
+instant templates. A shared daily counter also enforces the cap, including
+failed HTTP attempts. Foreground usage can reduce the available background
+budget further. Ask, moderation and
 innings summaries try Groq first, then Gemini. A 429 honors `Retry-After`, or uses a
 10-minute cooldown when it is absent or invalid. Commentary cooldowns are
 separate from foreground cooldowns. Redis shares cooldowns, daily counters and the

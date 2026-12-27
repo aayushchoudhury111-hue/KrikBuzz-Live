@@ -71,7 +71,6 @@ public class ProviderChain implements LlmClient {
             int remaining = 0;
             for (int j = i; j < route.size(); j++) if (eligible(route.get(j), purpose)) remaining++;
             try {
-                LOG.info("LLM {} attempt ({})", p.name, purpose);
                 String body = json.writeValueAsString(Map.of("model", p.model, "temperature", 0.1,
                         "max_tokens", purpose == Purpose.COMMENTARY ? 4096 : 600,
                         "messages", List.of(Map.of("role", "system", "content", system),
@@ -82,10 +81,12 @@ public class ProviderChain implements LlmClient {
                         .header("Authorization", "Bearer " + p.key).header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(body)).build();
                 if (purpose == Purpose.COMMENTARY && budget.foregroundActive()) return Optional.empty();
-                if (!budget.trySpend(p.name, purpose == Purpose.COMMENTARY, p.dailyLimit, p.reserve)) {
-                    LOG.info("LLM {} skipped: daily budget unavailable ({})", p.name, purpose);
+                LlmBudget.Spend spend = budget.spend(p.name, purpose == Purpose.COMMENTARY, p.dailyLimit, p.reserve);
+                if (spend != LlmBudget.Spend.ALLOWED) {
+                    LOG.warn("LLM {} skipped: budget {} ({})", p.name, spend, purpose);
                     continue;
                 }
+                LOG.info("LLM {} attempt ({})", p.name, purpose);
                 var response = http.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 429) {
                     Duration wait = retryAfter(response.headers().firstValue("Retry-After").orElse(null), Instant.now());

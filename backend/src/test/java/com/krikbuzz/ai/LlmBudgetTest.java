@@ -7,12 +7,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class LlmBudgetTest {
     @Test void reservesDailyCapacityForForeground() {
         var budget = new LlmBudget(null, false);
-        assertTrue(budget.trySpend("Groq", true, 3, 1));
-        assertTrue(budget.trySpend("Groq", true, 3, 1));
-        assertFalse(budget.trySpend("Groq", true, 3, 1));
-        assertTrue(budget.trySpend("Groq", false, 3, 1));
-        assertFalse(budget.trySpend("Groq", false, 3, 1));
-        assertTrue(budget.trySpend("Gemini", false, 3, 1));
+        assertEquals(LlmBudget.Spend.ALLOWED,budget.spend("Groq", true, 3, 1));
+        assertEquals(LlmBudget.Spend.ALLOWED,budget.spend("Groq", true, 3, 1));
+        assertEquals(LlmBudget.Spend.DAILY_LIMIT,budget.spend("Groq", true, 3, 1));
+        assertEquals(LlmBudget.Spend.ALLOWED,budget.spend("Groq", false, 3, 1));
+        assertEquals(LlmBudget.Spend.DAILY_LIMIT,budget.spend("Groq", false, 3, 1));
+        assertEquals(LlmBudget.Spend.ALLOWED,budget.spend("Gemini", false, 3, 1));
     }
     @Test void foregroundAndIntervalBlockCommentary() {
         var budget = new LlmBudget(null, false);
@@ -24,10 +24,19 @@ class LlmBudgetTest {
     }
     @Test void commentaryIntervalIsClampedAndFailedBatchesCanRetry() {
         var budget=new LlmBudget(null,false,1000);
-        assertEquals(30_000,budget.commentaryIntervalMs());
-        assertEquals(60_000,new LlmBudget(null,false).commentaryIntervalMs());
+        assertEquals(1_440_000,budget.commentaryIntervalMs());
+        assertEquals(1_440_000,new LlmBudget(null,false).commentaryIntervalMs());
         assertEquals(0,budget.reserveCommentary(12));
         assertEquals(-1,budget.reserveCommentary(12));
+    }
+    @Test void commentaryCapPreservesForegroundAndPacesRequests() {
+        var budget=new LlmBudget(null,false,30_000,2,10,3);
+        assertEquals(43_200_000,budget.commentaryIntervalMs());
+        assertEquals(LlmBudget.Spend.ALLOWED,budget.spend("Gemini",true,10,3));
+        assertEquals(LlmBudget.Spend.ALLOWED,budget.spend("Gemini",true,10,3));
+        assertEquals(LlmBudget.Spend.COMMENTARY_LIMIT,budget.spend("Gemini",true,10,3));
+        assertEquals(LlmBudget.Spend.ALLOWED,budget.spend("Gemini",false,10,3));
+        assertEquals(-1,new LlmBudget(null,false,30_000,0,10,3).reserveCommentary(1));
     }
     @Test void respectsRetryAfterSecondsAndDateWithTenMinuteFallback() {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");

@@ -40,10 +40,15 @@ public class LlmBudget {
             "local old=tonumber(redis.call('HGET',KEYS[1],'day') or '-1'); " +
             "local n=0; if old==day then n=tonumber(redis.call('HGET',KEYS[1],'count') or '0') end; " +
             "if n>=tonumber(ARGV[1]) then return 0 end; " +
+            "if ARGV[2]=='1' then local d=tonumber(redis.call('HGET',KEYS[2],'day') or '-1'); " +
+            "local c=0; if d==day then c=tonumber(redis.call('HGET',KEYS[2],'count') or '0') end; " +
+            "if c>=tonumber(ARGV[3]) then return 2 end; " +
+            "redis.call('HSET',KEYS[2],'day',day,'count',c+1); redis.call('EXPIRE',KEYS[2],172800); end; " +
             "redis.call('HSET',KEYS[1],'day',day,'count',n+1); redis.call('EXPIRE',KEYS[1],172800); return 1");
     private final StringRedisTemplate redis;
     private final boolean shared;
     private final long intervalMs;
+    private final int commentaryDailyLimit;
     private final AtomicInteger foreground = new AtomicInteger();
     private final ConcurrentHashMap<String, Long> localCooldowns = new ConcurrentHashMap<>();
     private final java.util.Map<String, long[]> localUsage = new java.util.HashMap<>();
@@ -53,11 +58,24 @@ public class LlmBudget {
     public LlmBudget(StringRedisTemplate redis, @Value("${app.redis.enabled:true}") boolean shared) {
         this(redis, shared, 60_000);
     }
+    public LlmBudget(StringRedisTemplate redis, boolean shared, long intervalMs) {
+        this(redis, shared, intervalMs, 60, 100, 20);
+    }
+
     @Autowired
     public LlmBudget(StringRedisTemplate redis, @Value("${app.redis.enabled:true}") boolean shared,
-            @Value("${app.llm.commentary.interval-ms:60000}") long intervalMs) {
+            @Value("${app.llm.commentary.interval-ms:60000}") long intervalMs,
+            @Value("${app.llm.commentary.daily-limit:60}") int dailyLimit,
+            @Value("${app.llm.provider-1.daily-limit:100}") int providerLimit,
+            @Value("${app.llm.provider-1.reserve:20}") int reserve) {
         this.redis = redis; this.shared = shared;
-        this.intervalMs = Math.max(MIN_INTERVAL_MS, intervalMs);
+        this.commentaryDailyLimit = Math.max(0, Math.min(dailyLimit, Math.max(0, providerLimit) - Math.max(0, reserve)));
+        // Spread the allowed background calls across the UTC day.
+        long paced = commentaryDailyLimit == 0 ? 86_400_000L
+                : (86_400_000L + commentaryDailyLimit - 1) / commentaryDailyLimit;
+        this.intervalMs = Math.max(Math.max(MIN_INTERVAL_MS, intervalMs), paced);
+        LOG.info("LLM commentary budget: at most {} calls per UTC day, interval {} ms",
+                commentaryDailyLimit, this.intervalMs);
     }
     public long commentaryIntervalMs() { return intervalMs; }
     private static DefaultRedisScript<Long> script(String text) {
@@ -76,27 +94,40 @@ public class LlmBudget {
         };
     }
     public boolean foregroundActive() { return foreground.get() > 0; }
+    public enum Spend { ALLOWED, DAILY_LIMIT, COMMENTARY_LIMIT, DISABLED, REDIS_UNAVAILABLE }
+
     /** Counts every outgoing HTTP attempt, including failures, against a UTC-day budget. */
-    public synchronized boolean trySpend(String provider, boolean background, int limit, int reserve) {
+    public synchronized Spend spend(String provider, boolean background, int limit, int reserve) {
         int ceiling = Math.max(0, limit - (background ? Math.max(0, reserve) : 0));
-        if (ceiling == 0) return false;
+        if (ceiling == 0 || (background && commentaryDailyLimit == 0)) return Spend.DISABLED;
         if (shared) {
-            try { return Long.valueOf(1).equals(redis.execute(SPEND, List.of(USAGE + provider), Integer.toString(ceiling))); }
+            try {
+                Long result = redis.execute(SPEND, List.of(USAGE + provider, USAGE + provider + ":commentary"),
+                        Integer.toString(ceiling), background ? "1" : "0", Integer.toString(commentaryDailyLimit));
+                if (result == null) return Spend.REDIS_UNAVAILABLE;
+                return result == 1 ? Spend.ALLOWED : result == 2 ? Spend.COMMENTARY_LIMIT : Spend.DAILY_LIMIT;
+            }
             catch (RuntimeException e) {
-                LOG.warn("Cannot reserve {} request budget ({}); skipping request", provider, e.getClass().getSimpleName());
-                return false;
+                LOG.warn("LLM {} Redis budget unavailable ({}); skipping request", provider, e.getClass().getSimpleName());
+                return Spend.REDIS_UNAVAILABLE;
             }
         }
         long day = java.time.Instant.now().getEpochSecond() / 86400;
         long[] usage = localUsage.computeIfAbsent(provider, k -> new long[] {day, 0});
         if (usage[0] != day) { usage[0] = day; usage[1] = 0; }
-        if (usage[1] >= ceiling) return false;
+        if (usage[1] >= ceiling) return Spend.DAILY_LIMIT;
+        if (background) {
+            long[] comments = localUsage.computeIfAbsent(provider + ":commentary", k -> new long[] {day, 0});
+            if (comments[0] != day) { comments[0] = day; comments[1] = 0; }
+            if (comments[1] >= commentaryDailyLimit) return Spend.COMMENTARY_LIMIT;
+            comments[1]++;
+        }
         usage[1]++;
-        return true;
+        return Spend.ALLOWED;
     }
     /** Returns the previous reserved sequence, or -1 when no slot is available. */
     public synchronized long reserveCommentary(long seq) {
-        if (foregroundActive()) return -1;
+        if (foregroundActive() || commentaryDailyLimit == 0) return -1;
         if (shared) {
             try {
                 Long result = redis.execute(GATE, List.of(FOREGROUND, COMMENTARY, WATERMARK),

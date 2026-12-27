@@ -43,7 +43,8 @@ public class CommentaryWorker {
         if (now < nextCheckAt || !hub.hasClients(MATCH) || !llm.available(LlmClient.Purpose.COMMENTARY)) return;
         nextCheckAt = now + 5_000;
         try {
-            List<BallEntity> candidates = balls.findTop48ByMatchIdAndCommentarySourceOrderBySeqAsc(MATCH,"template").stream().limit(batchSize)
+            // Prefer recent balls. Older unconverted balls retain their instant templates.
+            List<BallEntity> candidates = balls.findTop48ByMatchIdAndCommentarySourceOrderBySeqDesc(MATCH,"template").stream().limit(batchSize)
                     .sorted(Comparator.comparingLong(b -> b.seq)).toList();
             if (candidates.isEmpty()) return;
             // The shared gate permits one HTTP attempt per configured interval across instances.

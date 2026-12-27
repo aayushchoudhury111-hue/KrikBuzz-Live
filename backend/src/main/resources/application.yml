@@ -31,6 +31,7 @@ app:
     commentary:
       interval-ms: ${LLM_COMMENTARY_INTERVAL_MS:60000}
       batch-size: ${LLM_COMMENTARY_BATCH_SIZE:48}
+      daily-limit: ${LLM_COMMENTARY_DAILY_LIMIT:60}
     provider-1:
       base-url: ${LLM_1_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai/}
       key: ${LLM_1_KEY:}
