@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,6 +35,7 @@ public class LiveHub extends TextWebSocketHandler implements MessageListener {
     private final ObjectMapper json;
     private final StringRedisTemplate redis;
     private final boolean redisEnabled;
+    private final String instanceId = UUID.randomUUID().toString();
     private final ConcurrentMap<String, Set<Client>> clients = new ConcurrentHashMap<>();
 
     // A Redis envelope carries timing data internally. Clients receive only payload.
@@ -187,16 +189,17 @@ public class LiveHub extends TextWebSocketHandler implements MessageListener {
             long seq = ((Number) ball.get("seq")).longValue();
             String match = String.valueOf(ball.get("matchId"));
             String envelope = json.writeValueAsString(Map.of("ballPayload", payload, "seq", seq,
-                    "saveMs", saveMs, "publishedAt", publishedAt));
+                    "saveMs", saveMs, "publishedAt", publishedAt, "origin", instanceId));
+            // Local sockets need not wait for a Redis publish and subscription round trip.
+            // Per-client sequence tracking still handles overlap with replay.
+            receive(match, envelope, false);
             if (redisEnabled) {
                 try {
                     redis.convertAndSend("match:" + match, envelope);
-                    return;
                 } catch (Exception e) {
-                    LOG.warn("Redis ball publish failed for {} seq {}; delivering locally", match, seq, e);
+                    LOG.warn("Redis ball publish failed for {} seq {}; local delivery already queued", match, seq, e);
                 }
             }
-            receive(match, envelope);
         } catch (Exception e) {
             LOG.error("Could not publish ball {}", ball.get("seq"), e);
         }
@@ -205,24 +208,25 @@ public class LiveHub extends TextWebSocketHandler implements MessageListener {
     @Override
     public void onMessage(Message message, byte[] pattern) {
         receive(new String(message.getChannel(), java.nio.charset.StandardCharsets.UTF_8),
-                new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8));
+                new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8), true);
     }
 
     public void broadcast(String match, Map<String, Object> message) {
         try {
             String payload = json.writeValueAsString(message);
             if (redisEnabled) redis.convertAndSend("match:" + match, payload);
-            else receive(match, payload);
+            else receive(match, payload, false);
         } catch (Exception e) {
             LOG.warn("Could not broadcast {} for {}", message.get("type"), match, e);
         }
     }
 
-    private void receive(String channel, String payload) {
+    private void receive(String channel, String payload, boolean fromRedis) {
         long receivedAt = System.currentTimeMillis();
         String match = channel.startsWith("match:") ? channel.substring(6) : channel;
         try {
             Map<?, ?> message = json.readValue(payload, Map.class);
+            if (fromRedis && instanceId.equals(message.get("origin"))) return;
             Outbound event;
             if (message.get("ballPayload") instanceof String ballPayload && message.get("seq") instanceof Number seq
                     && message.get("saveMs") instanceof Number save && message.get("publishedAt") instanceof Number published) {
