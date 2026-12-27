@@ -37,8 +37,10 @@ function App() {
     [scorecard.data, feed, card?.game]);
   useEffect(() => {
     if (destination === 'Chat') void fans.loadChat();
+  }, [destination, status, fans.loadChat]);
+  useEffect(() => {
     if (destination === 'Play' && playView === 'Leaderboard') void fans.loadRanks();
-  }, [destination, playView, fans.loadChat, fans.loadRanks]);
+  }, [destination, playView, fans.loadRanks]);
   const account = () => {
     if (fans.token) fans.logout();
     else { fans.setError(''); fans.setAuthOpen(true); }

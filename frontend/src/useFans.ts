@@ -1,5 +1,5 @@
-import { useCallback, useState, type FormEvent } from 'react';
-import { mergeChats, type Chat } from './chatView';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { mergeChats, reconcileChatHistory, type Chat } from './chatView';
 import type { Card } from './matchView';
 
 export type Rank = { rank: number; name: string; points: number; correct: number; total: number };
@@ -11,6 +11,7 @@ export function useFans() {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [name, setName] = useState('');
   const [chats, setChats] = useState<Chat[]>([]), [ranks, setRanks] = useState<Rank[]>([]);
+  const chatRequest = useRef<{ arrivals: Chat[] } | null>(null);
   const [message, setMessage] = useState(''), [bucket, setBucket] = useState('');
   const [question, setQuestion] = useState(''), [answer, setAnswer] = useState<AskAnswer | null>(null);
   const [busy, setBusy] = useState(false), [chatLoading, setChatLoading] = useState(false);
@@ -33,16 +34,24 @@ export function useFans() {
     return result;
   }, [token, logout]);
   const report = (e: unknown) => setError(e instanceof Error ? e.message : 'Request failed.');
-  const onChat = useCallback((chat: Chat) => setChats(a => mergeChats(a, [chat])), []);
+  const onChat = useCallback((chat: Chat) => {
+    chatRequest.current?.arrivals.push(chat);
+    setChats(a => mergeChats(a, [chat]));
+  }, []);
   const loadChat = useCallback(async () => {
+    const request = { arrivals: [] as Chat[] };
+    chatRequest.current = request;
     setChatLoading(true);
     try {
       const r = await fetch('/api/matches/demo/chat');
       if (!r.ok) throw Error('Chat unavailable.');
       const body = await r.json() as { messages: Chat[] };
-      setChats(a => mergeChats(a, body.messages));
-    } catch (e) { setError(e instanceof Error ? e.message : 'Chat unavailable.'); }
-    finally { setChatLoading(false); }
+      if (chatRequest.current === request) setChats(reconcileChatHistory(body.messages, request.arrivals));
+    } catch (e) {
+      if (chatRequest.current === request) setError(e instanceof Error ? e.message : 'Chat unavailable.');
+    } finally {
+      if (chatRequest.current === request) { chatRequest.current = null; setChatLoading(false); }
+    }
   }, []);
   const loadRanks = useCallback(async () => {
     setRankLoading(true);
